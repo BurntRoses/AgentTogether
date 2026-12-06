@@ -1,0 +1,20 @@
+{
+  "name": "agenttogether-desktop",
+  "private": true,
+  "version": "0.1.1",
+  "description": "AgentTogether 私有桌面客户端",
+  "main": "src/main.cjs",
+  "scripts": {
+    "test": "node --test test/*.test.cjs",
+    "start": "node build/mac-vault.cjs && electron .",
+    "package": "node build/package.cjs"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "electron": "45.6.1",
+    "node-api-headers": "1.9.0"
+  },
+  "dependencies": {
+    "@napi-rs/keyring": "2.1.2"
+  }
+}

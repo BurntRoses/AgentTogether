@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>授权 Codex 协作插件 · 同频</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="plugin-connect.js"></script>
+</head>
+<body>
+  <main class="entry">
+    <article class="entry-card">
+      <div class="brand"><img src="assets/brand.svg" width="36" height="36" alt=""><b>同频</b></div>
+      <h1>授权 Codex 协作插件</h1>
+      <p id="status" role="status" aria-live="polite">正在读取本次安装…</p>
+      <form id="login" hidden>
+        <label class="field"><span>本人账号</span><input name="username" autocomplete="username" required></label>
+        <label class="field"><span>密码</span><input name="password" type="password" autocomplete="current-password" required></label>
+        <button class="btn primary">登录并查看权限</button>
+      </form>
+      <form id="review" hidden>
+        <div class="stack">
+          <div class="panel scope">
+            <h2>允许插件做什么</h2>
+            <p>查找已连接的联系人，发起和回复协作，查看进展与结果，管理协作并上报用量。涉及发送或执行时，按你的现有授权处理。</p>
+            <p id="hooks" hidden>同时启用原会话提醒。插件会记录本对话发起的协作，并在你下次发送消息时检查已获准查看的回复。</p>
+          </div>
+          <div class="rule-row"><span>安装平台</span><strong id="platform"></strong></div>
+          <div class="rule-row"><span>协作服务</span><strong id="server"></strong></div>
+          <p class="hint" id="expiry"></p>
+          <label class="field"><span>启动命令显示的 8 位确认码</span>
+            <input name="check" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" required>
+          </label>
+        </div>
+        <div class="actions">
+          <button class="btn primary">允许本次安装</button>
+          <button class="btn secondary" id="deny" type="button">拒绝</button>
+        </div>
+      </form>
+      <p id="error" role="alert" class="form-error" hidden></p>
+    </article>
+  </main>
+</body>
+</html>

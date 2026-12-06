@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "agenttogether": {
+      "command": "python3",
+      "args": ["/absolute/path/to/AgentTogether/clients/mcp_stdio.py"],
+      "env": {
+        "AGENTTOGETHER_SERVER": "http://127.0.0.1:8765",
+        "AGENTTOGETHER_TOKEN_FILE": "/absolute/private/path/to/agent.token"
+      }
+    }
+  }
+}

@@ -1,0 +1,538 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>协作状态</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      font: 15px/1.55 var(--font-sans, -apple-system), system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+      --fg: var(--color-text-primary, CanvasText);
+      --bg: var(--color-background-primary, Canvas);
+      --muted: var(--color-text-secondary, color-mix(in srgb, var(--fg) 66%, var(--bg)));
+      --line: var(--color-border-secondary, color-mix(in srgb, var(--fg) 17%, var(--bg)));
+      --green: light-dark(#17674e, #8ddbb8);
+      --soft: color-mix(in srgb, var(--green) 6%, var(--bg));
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--bg); color: var(--fg); overflow-wrap: anywhere; }
+    main { max-width: 34rem; margin: auto; padding: clamp(14px, 4.5vw, 24px); }
+    header, .card-head, dl > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    header { padding-bottom: 13px; border-bottom: 1px solid var(--line); }
+    h1 { font-size: 1.24rem; letter-spacing: -.025em; margin: 0; }
+    #focus { font-size: .96rem; margin: 20px 0 10px; font-weight: 650; }
+    button, summary { font: inherit; cursor: pointer; color: inherit; }
+    button { min-height: 34px; border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; background: var(--bg); }
+    button:enabled:hover, summary:hover { background: var(--soft); }
+    button:disabled, button[aria-disabled="true"] { opacity: .65; cursor: default; }
+    :is(button, summary):focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+    #refresh { font-size: .85rem; }
+    #attention { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+    #attention li { min-width: 0; border: 1px solid var(--line); border-radius: 12px; }
+    #attention li:has([aria-expanded="true"]) { border-color: color-mix(in srgb, var(--green) 45%, var(--bg)); }
+    .card-head { padding: 12px 13px; width: 100%; text-align: start; border: 0; border-radius: 11px; }
+    .card-head[aria-expanded="true"] { border-radius: 11px 11px 0 0; background: var(--soft); }
+    .card-label { display: grid; gap: 3px; font-weight: 650; }
+    .kind { color: var(--muted); font-size: .78rem; font-weight: 500; }
+    .kind::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-inline-end: 6px;
+      border-radius: 50%; background: var(--green); vertical-align: .14em; }
+    [data-reason="result_unavailable"] .kind::before { background: light-dark(#a5651e, #f3ba76); }
+    .toggle-label { color: var(--green); font-size: .81rem; flex: none; }
+    .toggle-label::after { content: ""; display: inline-block; width: 5px; height: 5px; border: solid currentColor;
+      border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); margin: 0 1px 3px 7px; }
+    [aria-expanded="true"] .toggle-label::after { transform: rotate(225deg); margin-bottom: 0; }
+    .detail { padding: 13px; border-top: 1px solid var(--line); }
+    .detail h3 { font-size: 1.04rem; margin: 0; line-height: 1.45; }
+    .byline, .detail-message, summary, #notice, #waiting { color: var(--muted); font-size: .86rem; }
+    .byline { margin: 4px 0 0; }
+    .detail-message { margin: 0; }
+    .detail h4 { color: var(--muted); font-size: .8rem; margin: 15px 0 4px; font-weight: 600; }
+    .detail-text, .detail-json { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .detail-json { border-radius: 7px; padding: 9px 10px; background: var(--soft);
+      font: .83rem/1.6 ui-monospace, "SFMono-Regular", Consolas, monospace; }
+    .owner-link { color: var(--green); border: 0; border-radius: 5px; padding: 3px 2px;
+      font-size: .87rem; font-weight: 600; margin-top: 12px; }
+    .owner-link::after { content: "↗"; margin-inline-start: 5px; }
+    #connect { margin-top: 8px; }
+    details { margin-top: 18px; border-top: 1px solid var(--line); }
+    summary { padding: 12px 2px; }
+    #notice:empty, #waiting:empty { display: none; }
+    #waiting { padding: 8px 10px; margin: 0 0 6px; background: var(--soft); border-radius: 6px; }
+    dl { margin: 0 0 .75rem; }
+    dl > div { padding: 6px 2px; }
+    dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
+    @media (prefers-reduced-motion: no-preference) {
+      .toggle-label::after { transition: transform .15s; }
+      .detail:not([hidden]) { animation: reveal .15s ease-out; }
+      @keyframes reveal { from { opacity: .4; transform: translateY(-2px); } }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header><div><h1>同频协作</h1><p class="byline" id="scope">当前配对助手</p></div><button id="refresh" type="button" hidden>刷新</button></header>
+    <h2 id="focus" aria-live="polite" hidden></h2>
+    <ul id="attention" aria-labelledby="focus"></ul>
+    <button id="connect" type="button" hidden>连接另一个助手</button>
+    <details id="overview" hidden>
+      <summary id="total"></summary>
+      <p id="waiting"></p>
+      <dl id="states"></dl>
+      <button id="draft" type="button" hidden>将摘要加入当前聊天草稿</button>
+    </details>
+    <p id="notice" role="status">正在连接宿主…</p>
+    <button id="fallback" type="button" hidden>打开待处理事项</button>
+  </main>
+  <script>
+    "use strict";
+    const refresh = document.getElementById("refresh");
+    const draft = document.getElementById("draft");
+    const total = document.getElementById("total");
+    const states = document.getElementById("states");
+    const notice = document.getElementById("notice");
+    const fallback = document.getElementById("fallback");
+    const attention = document.getElementById("attention");
+    const focus = document.getElementById("focus");
+    const connectButton = document.getElementById("connect");
+    const waiting = document.getElementById("waiting");
+    const overview = document.getElementById("overview");
+    const reasons = {
+      approve_send: {label: "待你批准发送", direction: "outgoing", status: "pending_approval", link: "前往确认发送"},
+      approve_execution: {label: "待你批准执行", direction: "incoming", status: "pending_execution", link: "前往确认执行"},
+      accept_subscription: {label: "待你接受订阅", direction: "incoming", status: "pending_execution", link: "前往确认订阅"},
+      review_result: {label: "最终结果待核验", direction: "outgoing", status: "result_available", link: "前往确认结果"},
+      result_unavailable: {label: "结果已无法查看", direction: "outgoing", status: "result_unavailable"}
+    };
+    const kinds = {ask: "询问", message: "消息", delegate: "委托", review: "审查", subscribe: "进展订阅",
+      handoff: "移交", reply: "最终回复", clarification: "追问", clarification_answer: "补充答复", other: "协作"};
+    const handlePattern = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
+    const labels = {
+      pending_approval: "等待发送方批准", pending_execution: "等待接收方批准执行",
+      dispatched: "已送达", result_available: "结果待确认", result_unavailable: "结果不可用",
+      completed: "已完成", paused: "已暂停", denied: "已拒绝", cancelled: "已取消",
+      revoked: "已撤销", expired: "已过期", other: "其他状态"
+    };
+    const version = "2026-01-26";
+    const pending = new Map();
+    let nextId = 0;
+    let hostOrigin;
+    let ready = false;
+    let canDraft = false;
+    let canOpen = false;
+    let ownerView = "";
+    let connectionsUrl = "";
+    let refreshing = false;
+    let awaitingInitial = true;
+    let summary = "";
+    let cardSnapshot = "";
+    let activeCard = null;
+    let detailRead = 0;
+    let watchTimer;
+    let hasOpenWork = false;
+    let ownerAway = false;
+    let itemHandle = null;
+    let scopeKnown = false;
+    let invalidScope = false;
+
+    function returnFromOwner() {
+      if (ownerAway && !document.hidden && ready && !refresh.hidden) reload(false);
+    }
+    window.addEventListener("focus", returnFromOwner);
+
+    function scheduleRefresh() {
+      clearTimeout(watchTimer);
+      if (hasOpenWork && ready && !refresh.hidden && document.visibilityState === "visible") {
+        watchTimer = setTimeout(() => reload(false), 30000);
+      }
+    }
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        closeDetail();
+        if (itemHandle) attention.replaceChildren();
+      } else if (itemHandle && !refresh.hidden) reload(false);
+      else returnFromOwner();
+      scheduleRefresh();
+    });
+
+    function isObject(value) {
+      return value !== null && typeof value === "object" && !Array.isArray(value);
+    }
+    function post(message) {
+      // The sandbox proxy may have an opaque origin. Always address only the parent window.
+      const target = hostOrigin && hostOrigin !== "null" ? hostOrigin : "*";
+      window.parent.postMessage({ jsonrpc: "2.0", ...message }, target);
+    }
+    function request(method, params) {
+      const id = ++nextId;
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => { pending.delete(id); reject(); }, 20000);
+        pending.set(id, { resolve, reject, timer });
+        post({ id, method, params });
+      });
+    }
+    function clearSummary() {
+      closeDetail();
+      hasOpenWork = false;
+      clearTimeout(watchTimer);
+      cardSnapshot = "";
+      connectionsUrl = "";
+      connectButton.hidden = true;
+      waiting.textContent = "";
+      summary = "";
+      total.textContent = "";
+      states.replaceChildren();
+      attention.replaceChildren();
+      focus.hidden = true;
+      overview.hidden = true;
+      draft.hidden = true;
+      ownerView = "";
+      fallback.hidden = true;
+    }
+    function checkedBase(value) {
+      if (!canOpen || typeof value !== "string") return "";
+      try {
+        const url = new URL(value);
+        const local = ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
+        if ((url.protocol === "https:" || (local && url.protocol === "http:")) && !url.username &&
+            !url.password && !url.search && !url.hash && /^(?:\/[a-zA-Z0-9_-]+)*\/?$/.test(url.pathname) &&
+            !/[?#\\\s]/.test(value)) return value.replace(/\/$/, "");
+      } catch {}
+      return "";
+    }
+    function element(tag, className, text) {
+      const node = document.createElement(tag);
+      node.className = className;
+      node.textContent = text;
+      return node;
+    }
+    function expanded(card, open) {
+      card.body.hidden = !open;
+      card.button.setAttribute("aria-expanded", String(open));
+      card.toggle.textContent = open ? "收起详情" : "查看详情";
+      card.button.setAttribute("aria-label", card.toggle.textContent);
+    }
+    function closeDetail() {
+      if (!activeCard) return;
+      ++detailRead;
+      const card = activeCard;
+      activeCard = null;
+      if (card.body.contains(document.activeElement)) card.button.focus();
+      card.body.replaceChildren();
+      expanded(card, false);
+    }
+    function detailMessage(card, text) {
+      if (card.body.contains(document.activeElement)) card.button.focus();
+      card.body.replaceChildren(element("p", "detail-message", text));
+    }
+    function appendField(body, label, value) {
+      if (value == null || value === "") return;
+      const plain = typeof value === "string";
+      body.append(element("h4", "", label), element(plain ? "p" : "pre", plain ? "detail-text" : "detail-json",
+        plain ? value : JSON.stringify(value, null, 2)));
+    }
+    function validDetail(detail, handle) {
+      return isObject(detail) && detail.handle === handle && Object.hasOwn(kinds, detail.kind) &&
+        Object.hasOwn(labels, detail.status) && ["incoming", "outgoing"].includes(detail.direction) &&
+        typeof detail.purpose === "string" && typeof detail.peer_name === "string" &&
+        Object.hasOwn(detail, "content") && Object.hasOwn(detail, "result");
+    }
+    function renderFields(body, detail) {
+      const peer = (detail.direction === "outgoing" ? "发给 " : "来自 ") + detail.peer_name;
+      body.replaceChildren(element("h3", "", detail.purpose || kinds[detail.kind]),
+        element("p", "byline", peer + " · " + labels[detail.status]));
+      appendField(body, "请求内容", detail.content);
+      if (["result_available", "completed"].includes(detail.status) ||
+          (detail.kind === "subscribe" && detail.status === "dispatched")) appendField(body, "协作结果", detail.result);
+    }
+    async function readDetail(card) {
+      const ticket = ++detailRead;
+      detailMessage(card, "正在读取详情…");
+      try {
+        const reply = await request("tools/call", {name: "collaboration_panel", arguments: {handle: card.item.handle}});
+        if (!ready || ticket !== detailRead || activeCard !== card) return;
+        const detail = reply._meta?.["agenttogether/detail"];
+        if (reply.isError || !validDetail(detail, card.item.handle) || detail.kind !== card.item.kind) {
+          detailMessage(card, "当前无法读取此事项，请刷新后重试。");
+          return;
+        }
+        const reason = reasons[card.item.reason];
+        if (detail.direction !== reason.direction || detail.status !== reason.status) {
+          detailMessage(card, "事项状态已变化，请刷新。");
+          return;
+        }
+        renderFields(card.body, detail);
+        if (card.base && reason.link) {
+          const scope = detail.status === "pending_approval" ? "批准后，以上内容将发给" + detail.peer_name + "。" :
+            detail.status === "result_available" ? "核对成果后，可确认完成本项协作。" :
+            detail.kind === "subscribe" ? "本人可核对订阅的任务、字段和次数。" : "本人确认后，当前助手才可读取委托正文并执行。";
+          card.body.append(element("p", "byline", scope));
+          const link = element("button", "owner-link", reason.link);
+          link.type = "button";
+          link.setAttribute("role", "link");
+          link.addEventListener("click", event => openOwner(event, link, card.base + "/#/approval/" + card.item.handle + "?panel=1"));
+          card.body.append(link, element("p", "byline", "在本人确认页核对版本与有效期，处理后返回此标签。"));
+        }
+      } catch {
+        if (ready && ticket === detailRead && activeCard === card) detailMessage(card, "当前无法读取此事项，请刷新后重试。");
+      }
+    }
+    function showCards(items, base) {
+      const next = JSON.stringify([items, base]);
+      if (cardSnapshot === next) return;
+      closeDetail();
+      cardSnapshot = next;
+      if (attention.contains(document.activeElement)) refresh.focus();
+      attention.replaceChildren();
+      for (const item of items) {
+        const row = document.createElement("li");
+        row.dataset.reason = item.reason;
+        const label = element("span", "card-label", "");
+        label.id = "label-" + item.handle;
+        label.append(element("span", "kind", kinds[item.kind]), element("span", "", reasons[item.reason].label));
+        const button = element(refresh.hidden ? "div" : "button", "card-head", "");
+        button.append(label);
+        row.append(button);
+        if (!refresh.hidden) {
+          button.type = "button";
+          const toggle = element("span", "toggle-label", "");
+          const body = element("div", "detail", "");
+          body.id = "detail-" + item.handle;
+          body.setAttribute("aria-live", "polite");
+          button.setAttribute("aria-controls", body.id);
+          button.setAttribute("aria-describedby", label.id);
+          button.append(toggle);
+          row.append(body);
+          const card = {item, base, button, toggle, body};
+          expanded(card, false);
+          button.addEventListener("click", event => {
+            if (!event.isTrusted || !ready || !button.isConnected) return;
+            if (activeCard === card) return closeDetail();
+            if (refreshing || document.hidden) return;
+            closeDetail();
+            activeCard = card;
+            expanded(card, true);
+            readDetail(card);
+          });
+          row.addEventListener("keydown", event => {
+            if (event.key === "Escape" && activeCard === card) {
+              event.preventDefault();
+              closeDetail();
+              button.focus();
+            }
+          });
+        }
+        attention.append(row);
+      }
+    }
+    function showResult(result) {
+      document.getElementById("scope").textContent = "当前配对助手 · " + (itemHandle || invalidScope ? "指定事项" : "全部协作概览");
+      if (itemHandle || invalidScope) {
+        clearSummary();
+        if (document.hidden) return;
+        const detail = result?._meta?.["agenttogether/detail"];
+        if (invalidScope || result?.isError || !validDetail(detail, itemHandle)) {
+          notice.textContent = "当前助手无法查看这项协作。";
+          return;
+        }
+        const body = element("li", "detail", "");
+        renderFields(body, detail);
+        attention.append(body);
+        notice.textContent = detail.status === "pending_approval" || detail.status === "pending_execution" ?
+          "此处只读。审批版本和有效期请在本人确认页核对。" : "";
+        return;
+      }
+      const base = checkedBase(result?._meta?.["agenttogether/ownerBase"]);
+      const counts = result?._meta?.["agenttogether/statusCounts"];
+      const items = result?._meta?.["agenttogether/attention"];
+      if (result?.isError || !isObject(counts) || !Array.isArray(items) ||
+          !Object.entries(counts).every(([key, count]) => Object.hasOwn(labels, key) && Number.isSafeInteger(count) && count > 0) ||
+          !items.every(item => isObject(item) && typeof item.handle === "string" && handlePattern.test(item.handle) &&
+            Object.hasOwn(reasons, item.reason) && Object.hasOwn(kinds, item.kind))) {
+        clearSummary();
+        if (base && result?.isError) {
+          ownerView = base + "/#/attention";
+          fallback.hidden = false;
+        }
+        const denied = result?.content?.some(part => part.text === "当前助手已无权读取协作状态。");
+        notice.textContent = denied ? "访问权限已失效，请在协作台核对授权。" : "协作服务暂不可用，请检查连接后刷新。";
+        return;
+      }
+      ownerView = "";
+      fallback.hidden = true;
+      connectionsUrl = base && result._meta["agenttogether/noContacts"] === true ? base + "/#/connections" : "";
+      connectButton.hidden = !connectionsUrl;
+      const waits = {peer_approval: "等对方批准执行", peer_reply: "等对方助手答复",
+        your_agent: "等你的助手答复", clarification: "等追问获批或得到答复"};
+      const waitingCounts = result._meta["agenttogether/waiting"];
+      hasOpenWork = items.length > 0 || Object.keys(waits).some(key => waitingCounts?.[key] > 0);
+      scheduleRefresh();
+      waiting.textContent = Object.entries(waits).filter(([key]) => Number.isSafeInteger(waitingCounts?.[key]) &&
+        waitingCounts[key] > 0).map(([key, label]) => label + " · " + waitingCounts[key]).join("　");
+      showCards(items.map(({handle, kind, reason}) => ({handle: handle.toLowerCase(), kind, reason})), base);
+      states.replaceChildren();
+      const rows = [];
+      let sum = 0;
+      for (const [key, label] of Object.entries(labels)) {
+        if (!Object.hasOwn(counts, key)) continue;
+        const row = document.createElement("div");
+        const name = document.createElement("dt");
+        const count = document.createElement("dd");
+        name.textContent = label;
+        count.textContent = String(counts[key]);
+        row.append(name, count);
+        states.append(row);
+        rows.push(label + " " + counts[key] + " 条");
+        sum += counts[key];
+      }
+      total.textContent = sum ? "当前助手可见的协作记录共 " + sum + " 条" : "当前助手暂无可见的协作记录";
+      overview.hidden = !sum;
+      focus.hidden = false;
+      focus.textContent = items.length ? "需要关注 · " + items.length + " 条" :
+        (sum ? "暂无需要你处理的事项" : total.textContent);
+      summary = total.textContent + "。" + (rows.length ? rows.join("，") + "。" : "");
+      draft.hidden = !canDraft;
+      notice.textContent = items.length && refresh.hidden ? "当前宿主仅支持查看摘要。" : "";
+    }
+
+    window.addEventListener("message", event => {
+      const msg = event.data;
+      if (event.source !== window.parent || (hostOrigin !== undefined && event.origin !== hostOrigin) ||
+          !isObject(msg) || msg.jsonrpc !== "2.0") return;
+      if (!("method" in msg)) {
+        const call = pending.get(msg.id);
+        if (!call || (!("error" in msg) && !isObject(msg.result))) return;
+        pending.delete(msg.id);
+        clearTimeout(call.timer);
+        if ("error" in msg) call.reject();
+        else {
+          hostOrigin = event.origin;
+          call.resolve(msg.result);
+        }
+      } else if (ready && msg.method === "ui/notifications/tool-input" && !("id" in msg) && !scopeKnown) {
+        const args = msg.params?.arguments;
+        scopeKnown = true;
+        if (isObject(args) && Object.keys(args).length === 0) return;
+        if (isObject(args) && Object.keys(args).length === 1 && typeof args.handle === "string" &&
+            args.handle.length === 36 && handlePattern.test(args.handle)) itemHandle = args.handle.toLowerCase();
+        else invalidScope = true;
+      } else if (ready && msg.method === "ui/notifications/tool-result" && !("id" in msg) && awaitingInitial) {
+        // The host delivers the entrypoint's initial result; a user refresh supersedes it.
+        awaitingInitial = false;
+        if (!scopeKnown && msg.params?._meta?.["agenttogether/detail"]) {
+          const handle = msg.params._meta["agenttogether/detail"].handle;
+          if (typeof handle === "string" && handle.length === 36 && handlePattern.test(handle)) itemHandle = handle.toLowerCase();
+          else invalidScope = true;
+        } else if (!scopeKnown && msg.params?.isError && !msg.params?._meta?.["agenttogether/ownerBase"]) invalidScope = true;
+        scopeKnown = true;
+        showResult(msg.params);
+      } else if (ready && msg.method === "ui/notifications/host-context-changed" && !("id" in msg)) {
+        applyContext(msg.params);
+      } else if (ready && "id" in msg && (msg.method === "ping" || msg.method === "ui/resource-teardown")) {
+        if (msg.method === "ui/resource-teardown") {
+          ready = false;
+          clearSummary();
+          refresh.hidden = true;
+        }
+        post({ id: msg.id, result: {} });
+      }
+    });
+
+    async function openOwner(event, button, url) {
+      if (!event.isTrusted || !ready || !canOpen || !url || !button.isConnected ||
+          button.hidden || button.disabled || refresh.disabled || refreshing) return;
+      if (button.getAttribute("aria-disabled") === "true") return;
+      button.setAttribute("aria-disabled", "true");
+      ownerAway = true;
+      try {
+        const reply = await request("ui/open-link", {url});
+        if (reply.isError) throw new Error();
+      } catch {
+        ownerAway = false;
+        if (ready && button.isConnected) notice.textContent = "请从同频的待处理事项中查看。";
+      } finally {
+        button.removeAttribute("aria-disabled");
+      }
+    }
+    connectButton.addEventListener("click", event => openOwner(event, connectButton, connectionsUrl));
+    fallback.addEventListener("click", event => openOwner(event, fallback, ownerView));
+
+    async function reload(manual) {
+      if (!ready || !scopeKnown || invalidScope || document.hidden || refresh.hidden || refresh.disabled || refreshing) return;
+      ownerAway = false;
+      clearTimeout(watchTimer);
+      awaitingInitial = false;
+      refreshing = true;
+      // A compact snapshot can stay identical after access to the body changes.
+      ++detailRead;
+      if (activeCard) detailMessage(activeCard, "正在更新详情…");
+      refresh.setAttribute("aria-disabled", "true");
+      if (manual) {
+        draft.hidden = true;
+        notice.textContent = "正在刷新…";
+      }
+      try {
+        const result = await request("tools/call", { name: "collaboration_panel", arguments: itemHandle ? {handle: itemHandle} : {} });
+        if (ready && !(itemHandle && document.hidden)) {
+          showResult(result);
+          if (activeCard) readDetail(activeCard);
+        }
+      } catch {
+        if (ready) {
+          clearSummary();
+          notice.textContent = "与宿主的连接中断，请重试。";
+        }
+      } finally {
+        refreshing = false;
+        refresh.removeAttribute("aria-disabled");
+      }
+    }
+    refresh.addEventListener("click", () => reload(true));
+    draft.addEventListener("click", async event => {
+      if (!event.isTrusted || !ready || !canDraft || draft.hidden || draft.disabled || refreshing || !summary) return;
+      draft.disabled = true;
+      refresh.disabled = true;
+      try {
+        const result = await request("ui/message", {
+          role: "user", content: [{ type: "text", text: "我从协作侧栏选取的状态摘要：" + summary }],
+          _meta: { "openai/message": { target: "active", send: false } }
+        });
+        if (result.isError) throw new Error();
+        notice.textContent = "已加入当前聊天草稿。";
+      } catch {
+        notice.textContent = "未确认是否加入，请查看当前聊天草稿。";
+      } finally {
+        draft.disabled = false;
+        refresh.disabled = false;
+        scheduleRefresh();
+      }
+    });
+
+    function applyContext(context) {
+      if (["light", "dark"].includes(context?.theme)) document.documentElement.style.colorScheme = context.theme;
+    }
+    async function connect() {
+      try {
+        if (window.parent === window) throw new Error();
+        const hello = await request("ui/initialize", {
+          protocolVersion: version, appInfo: { name: "agenttogether-panel", version: "1.0.0" },
+          appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] }
+        });
+        if (hello.protocolVersion !== version || !isObject(hello.hostCapabilities)) throw new Error();
+        applyContext(hello.hostContext);
+        const caps = hello.hostCapabilities;
+        canDraft = isObject(caps.message?.text) && isObject(caps.experimental?.["openai/message"]);
+        canOpen = isObject(caps.openLinks);
+        refresh.hidden = !isObject(caps.serverTools);
+        ready = true;
+        notice.textContent = "等待读取协作状态…";
+        post({ method: "ui/notifications/initialized" });
+      } catch {
+        notice.textContent = "请回到当前聊天说「打开我的协作状态」。Codex 会为已配对的助手打开浏览器。";
+      }
+    }
+    connect();
+  </script>
+</body>
+</html>

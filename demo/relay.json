@@ -1,0 +1,86 @@
+{
+  "runtime": "Three independently authorized Codex CLI sessions, one local broker; host-triggered turns",
+  "timeline_columns": [
+    "revision",
+    "event",
+    "author",
+    "assignee",
+    "status"
+  ],
+  "timeline": [
+    [
+      1,
+      "created",
+      "A",
+      "B",
+      "requested"
+    ],
+    [
+      2,
+      "accepted",
+      "B",
+      "B",
+      "accepted"
+    ],
+    [
+      3,
+      "artifact_added",
+      "B",
+      "B",
+      "accepted"
+    ],
+    [
+      4,
+      "artifact_added",
+      "B",
+      "B",
+      "accepted"
+    ],
+    [
+      5,
+      "handed_off",
+      "A",
+      "C",
+      "requested"
+    ],
+    [
+      6,
+      "accepted",
+      "C",
+      "C",
+      "accepted"
+    ],
+    [
+      7,
+      "artifact_added",
+      "C",
+      "C",
+      "accepted"
+    ],
+    [
+      8,
+      "submitted",
+      "C",
+      "C",
+      "submitted"
+    ],
+    [
+      9,
+      "completed",
+      "A",
+      "C",
+      "completed"
+    ]
+  ],
+  "final_csv_utf8": "批次编号,每箱数量,箱数,扣除数,净数\nJC-01,24,7,3,165\nJC-02,36,5,0,180\nJC-03,18,9,7,155\nJC-04,30,4,2,118\n合计,,25,12,618\n",
+  "control": {
+    "revision": 2,
+    "status": "accepted",
+    "assignee": "B"
+  },
+  "trigger_counts": {
+    "cli_launch_attempts": 10,
+    "completed_model_turns": 9,
+    "human_in_session_actions": 0
+  }
+}

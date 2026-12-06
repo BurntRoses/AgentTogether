@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>同频协作 · 浏览器</title>
+<style>/* PRODUCT_CSS */</style>
+<style>
+body{margin:0}.reader{min-height:100dvh}.reader *{box-sizing:border-box}[hidden]{display:none!important}
+.reader button,.reader summary,.reader a{cursor:pointer;font-family:inherit}.reader .p-panel-head{border-bottom:1px solid var(--p-border);position:sticky;top:0;z-index:1;gap:8px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:600}.brand svg{width:24px;height:24px}.reader .p-panel-head .p-text{min-width:44px;min-height:44px}
+.reader main{max-width:640px;margin:auto;padding:22px 18px 32px}.reader h1{margin:7px 0 5px;font-size:22px;line-height:1.45;font-weight:600;overflow-wrap:anywhere}
+.reader h2{font-size:14px;line-height:20px;margin:0;font-weight:600}.reader .p-section{margin-top:22px}
+.reader .p-meta{margin:0;overflow-wrap:anywhere}.reader .p-row{width:100%;background:transparent;text-align:left;border:0;border-bottom:1px solid var(--p-border);padding:11px 0;color:var(--p-text)}
+.reader .p-row:hover{background:var(--p-subtle)}.reader .p-row-copy strong{font-weight:600}
+.reader .p-row .arrow{color:var(--p-muted);font-size:18px;padding:0 5px}.reader .preview{margin:8px 0 14px;padding:12px 14px;background:var(--p-subtle);border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65}
+.reader .p-btn{min-height:40px;text-decoration:none}.reader .p-status{margin:0}.reader .p-count{font-weight:500}
+.reader details{margin-top:24px;border-top:1px solid var(--p-border)}.reader summary{padding:12px 0;color:var(--p-secondary);font-size:13px}
+.reader footer{margin-top:20px;display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;color:var(--p-muted);font-size:12px}
+.reader footer button{background:transparent;border:0;color:inherit;font-size:12px;min-height:32px}
+.reader .identity{margin-bottom:8px;font-size:12px;color:var(--p-secondary)}
+.reader .terms{margin:14px 0;color:var(--p-secondary);font-size:13px;line-height:1.65;overflow-wrap:anywhere}.reader .terms p{margin:3px 0}.reader .return-note{font-size:12px;margin:6px 0;color:var(--p-secondary)}
+.reader button:disabled{cursor:wait}.reader .p-back{display:flex;width:fit-content;padding-left:0;margin:0 0 12px}.reader #feedback:empty{display:none}
+@media(prefers-reduced-motion:no-preference){.p-row,.p-btn{transition:background .15s}}
+</style></head>
+<body class="product-mode"><div class="reader">
+<header class="p-panel-head"><span class="brand"><span aria-hidden="true" style="display:flex">@@BRAND@@</span>同频协作</span><button class="p-text" id="refresh" hidden>刷新</button></header>
+<main><div id="view" aria-busy="true"><h1>正在读取协作</h1></div><p role="status" class="p-meta" id="feedback"></p>
+<details id="archive" hidden><summary id="historyLabel">历史记录</summary><div id="historyRows"></div></details>
+<footer id="foot" hidden><time id="updated"></time><button id="close">断开此页面</button></footer>
+</main></div>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), key='agenttogether.reader';
+const labels={pending_approval:'待批准发送',pending_execution:'待授权执行',result_available:'成果待验收',dispatched:'已送达',paused:'已暂停',completed:'已完成',cancelled:'已取消',denied:'已拒绝',revoked:'已撤销',expired:'已过期',result_unavailable:'成果已不可用'};
+const finished=new Set(['completed','expired','revoked','denied','cancelled']);
+let session=sessionStorage.getItem(key), revision=0, selected=sessionStorage.getItem(key+'.item')||'', timer, closed=false, listOnly=sessionStorage.getItem(key+'.list')==='1', ownerVisit=null;
+const el=(tag,cls,text)=>{const e=document.createElement(tag);e.className=cls;e.textContent=text;return e};
+async function post(path,body){
+ const r=await fetch(path,{method:'POST',cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json',...(session?{Authorization:'Bearer '+session}:{})},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)});
+ if(!r.ok){const e=new Error();e.status=r.status;throw e}return r.json()
+}
+function clear(){clearTimeout(timer);$('view').replaceChildren();$('feedback').textContent='';$('archive').hidden=true;$('historyRows').replaceChildren();$('foot').hidden=true;$('updated').textContent=''}
+function select(handle,list=false){selected=handle;listOnly=list;sessionStorage.setItem(key+'.item',handle);sessionStorage.setItem(key+'.list',list?'1':'') }
+function fail(expired){++revision;clear();ownerVisit=null;$('foot').hidden=expired;$('refresh').hidden=expired;$('refresh').disabled=false;$('view').setAttribute('aria-busy','false');
+ if(expired){closed=true;session=null;sessionStorage.removeItem(key);sessionStorage.removeItem(key+'.item');sessionStorage.removeItem(key+'.list')}
+ $('view').append(el('h1','',expired?'此页面已断开':'暂时读不到协作'));$('feedback').textContent=expired?'在原聊天说「打开我的协作状态」，即可重新连接。':'请点刷新重试。连接已结束时，可在原聊天重新打开协作状态。'}
+function needs(r){return r.direction==='outgoing'&&['pending_approval','result_available','result_unavailable'].includes(r.status)||r.direction==='incoming'&&r.status==='pending_execution'}
+function status(r){return r.direction==='outgoing'&&r.status==='pending_execution'?'等对方授权':labels[r.status]||'协作中'}
+function peers(name,r){return r.direction==='outgoing'?name+' → '+r.peer_name:r.peer_name+' → '+name}
+function group(title){const sec=el('section','p-section',''),head=el('header','','');head.append(el('h2','',title));sec.append(head);return sec}
+function row(name,r){const b=el('button','p-row',''),copy=el('span','p-row-copy','');b.type='button';copy.append(el('strong','',r.purpose||'协作事项'),el('small','',peers(name,r)+' · '+status(r)));const arrow=el('span','arrow','›');arrow.setAttribute('aria-hidden','true');b.append(copy,arrow);b.dataset.handle=r.handle;b.onclick=()=>{select(r.handle);refresh(true)};return b}
+function field(parent,title,value){if(value==null||value==='')return;const sec=group(title);sec.append(el('p','preview',typeof value==='string'?value:JSON.stringify(value,null,2)));parent.append(sec)}
+function showDetail(view,name,d,all){
+ if(all){const b=el('button','p-back','‹ 全部协作');b.type='button';b.onclick=()=>{select('',true);refresh(true)};view.append(b)}
+ const badge=el('div','p-status'+(needs(d)?' attention':''),'');badge.append(el('i','',''),document.createTextNode(status(d)));
+ view.append(badge,el('h1','',d.purpose||'协作详情'),el('p','p-meta',peers(name,d)));
+ field(view,d.direction==='outgoing'?'发给'+d.peer_name+'的内容':'收到的内容',d.content);field(view,'协作结果',d.result);
+ const terms=el('div','terms','');
+ if(d.direction==='outgoing'&&d.status==='pending_approval')
+   terms.append(el('p','','本人批准后，以上内容将发给'+d.peer_name+'。拒绝后不会投递。'));
+ if(d.direction==='incoming'&&d.status==='pending_execution')
+   terms.append(el('p','',d.kind==='subscribe'?'本人确认接收订阅时可核对任务、字段和次数。':'本人确认后，当前助手才可读取委托正文并执行。'));
+ if(d.direction==='outgoing'&&d.status==='result_available')
+   terms.append(el('p','','核对成果后，可由本人确认完成这项协作。'));
+ const end=d.expires_at&&new Date(d.expires_at);
+ const version=Number.isSafeInteger(d.revision)?'第 '+d.revision+' 版':'';
+ const expiry=end&&Number.isFinite(end.getTime())?'事项有效至 '+end.toLocaleString('zh-CN',{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',timeZoneName:'shortOffset'}):'';
+ if(version||expiry)terms.append(el('p','',[version,expiry].filter(Boolean).join(' · ')));
+ view.append(terms);
+ if(d.owner_action_url&&needs(d)){
+   const label=d.status==='result_available'?'前往验收结果':d.status==='pending_execution'?'前往确认接收':'前往确认发送';
+   const link=el('a','p-btn primary',label);link.href=d.owner_action_url;link.target='_blank';link.rel='noopener noreferrer';
+   link.addEventListener('click',()=>{
+     ownerVisit={handle:d.handle,revision:d.revision,until:Date.now()+60000};
+     scheduleRefresh();
+   });view.append(link,el('p','return-note','在本人确认页处理，关闭该页即可返回。'));
+ }else if(d.waiting_reason)view.append(el('p','p-meta',d.waiting_reason))
+}
+function sectionRows(view,name,title,items){
+ if(!items.length)return;
+ const sec=group(title+' · '+items.length);sec.append(...items.map(r=>row(name,r)));view.append(sec)
+}
+function scheduleRefresh(){
+ clearTimeout(timer);
+ if(closed||document.hidden)return;
+ // Some embedded browsers show both panes and never fire a focus/visibility change.
+ const waiting=ownerVisit&&Date.now()<ownerVisit.until;
+ timer=setTimeout(refresh,waiting?2500:30000);
+}
+async function refresh(focus=false){
+ if(closed||!session||document.hidden)return;clearTimeout(timer);const n=++revision;$('refresh').disabled=true;$('view').setAttribute('aria-busy','true');
+ try{
+ const data=await post('/status',{});if(n!==revision||document.hidden)return;
+ const single=data.scope==='item',items=single?[]:data.items;
+ const active=items.filter(r=>!finished.has(r.status)),past=items.filter(r=>finished.has(r.status)),attention=active.filter(needs);
+ const view=document.createDocumentFragment();
+ const identity=el('p','identity',data.name+' · '+data.identity_hint+' ｜ '+(single?'指定事项':'全部协作'));
+ identity.title='已配对助手 · 编号末八位 '+data.identity_hint;view.append(identity);
+ let d=single?data.detail:null,target=items.find(r=>r.handle===selected);
+ if(!target&&!selected&&!listOnly&&active.length===1&&attention.length===1)target=attention[0];
+ if(target){
+   try{d=await post('/status',{handle:target.handle})}catch(e){if(n!==revision||document.hidden)return;if(e.status!==404)throw e;select('',true);return refresh(focus)}
+   if(n!==revision||document.hidden)return;
+ }
+ if(ownerVisit&&(ownerVisit.handle!==d?.handle||ownerVisit.revision!==d?.revision||Date.now()>=ownerVisit.until))ownerVisit=null;
+ if(d){
+   showDetail(view,data.name,d,!single);
+   if(!single){
+     select(d.handle);
+     sectionRows(view,data.name,'其他待你处理',attention.filter(r=>r.handle!==d.handle));
+   }
+ }else{
+   select('',true);view.append(el('h1','','协作动态'));
+   sectionRows(view,data.name,'待你处理',attention);
+   sectionRows(view,data.name,'进行中',active.filter(r=>!needs(r)));
+   if(!active.length)view.append(el('p','p-meta','目前没有需要你处理的协作。'))
+ }
+ // Preserve keyboard focus across a background refresh when the action still exists.
+ const previous=document.activeElement,hadAction=$('view').contains(previous)||$('historyRows').contains(previous);
+ $('view').replaceChildren(view);$('view').setAttribute('aria-busy','false');$('feedback').textContent='';
+ if(focus){const h=$('view').querySelector('h1');h.tabIndex=-1;h.focus({preventScroll:true})}
+ $('archive').hidden=!past.length;$('historyLabel').textContent='历史记录 · '+past.length;$('historyRows').replaceChildren(...past.map(r=>row(data.name,r)));
+ if(!focus&&hadAction)Array.from(document.querySelectorAll('#view button,#view a,#historyRows button')).find(b=>previous.dataset.handle?b.dataset.handle===previous.dataset.handle:b.textContent===previous.textContent)?.focus({preventScroll:true});
+ $('refresh').hidden=false;$('foot').hidden=false;$('updated').textContent='更新于 '+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});
+ scheduleRefresh();
+ }catch(e){if(n===revision){fail(e.status===403);if(e.status===404){$('view').replaceChildren(el('h1','','当前助手无法查看这项协作'));$('feedback').textContent='请在原聊天核对事项或刷新状态。'}}}finally{if(n===revision)$('refresh').disabled=false}
+}
+$('refresh').onclick=()=>refresh();$('close').onclick=async()=>{try{await post('/close',{})}catch{}finally{fail(true)}};
+function returnFromOwner(){if(ownerVisit&&!document.hidden&&!closed)refresh()}
+window.addEventListener('focus',returnFromOwner);
+document.addEventListener('visibilitychange',()=>{if(document.hidden){++revision;clear()}else if(!closed)refresh();else fail(true)});
+window.addEventListener('pagehide',()=>{++revision;clear()});window.addEventListener('pageshow',e=>{if(e.persisted&&!closed)refresh()});
+(async()=>{const ticket=new URLSearchParams(location.hash.slice(1)).get('open');if(location.hash)history.replaceState(null,'','/');
+ if(ticket)try{const result=await post('/claim',{ticket});session=result.session;sessionStorage.setItem(key,session)}catch{fail(true);return}
+ if(!session){fail(true);return}await refresh()})();
+</script></body></html>

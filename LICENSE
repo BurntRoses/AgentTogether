@@ -1,0 +1,29 @@
+AgentTogether 技术预览许可 1.0
+Copyright © 2026 BurntRoses 及各自贡献者
+
+1. 本许可适用于本仓库中由权利人按本许可发布的代码、文档和示例。你可以为非商业目的免费使用、研究、复制、修改、运行及分发这些材料。
+
+2. 商业使用需要事先取得相关权利人的单独书面授权。商业使用包括出售、出租、收费托管、将本软件集成到商业产品或服务，以及为营利性业务提供内部运营支持。自然人或组织均可开展独立的非商业学习和研究。
+
+3. 分发原版或修改版时，须保留版权声明和本许可，标明所作修改，并向每一接收方免费提供该版本完整的对应源码及其构建与运行所需的项目脚本。通过网络向他人提供修改版功能时，也须向这些用户清楚提供同样的源码获取方式。修改版中基于本项目的部分须沿用本许可，不能增加妨碍接收方行使上述权利的限制。源码应为开发者实际用于修改的形式。个人凭据、用户数据和私人对话不属于对应源码。
+
+4. 单独许可的第三方组件仍按各自条款使用。独立软件通过公开接口与 AgentTogether 通信，不会仅因互通而成为修改版。
+
+5. 在适用法律允许的范围内，本软件按现状提供，不附保证，权利人不对其使用造成的损失承担责任。违反本许可的授权条件时，相应授权终止。法律规定无需许可即可行使的权利不受影响。其他权利由各权利人保留。
+
+本许可中英文含义如有差异，以中文为准。另行授权请联系项目维护者 BurntRoses。
+
+AgentTogether Technical Preview License 1.0
+Copyright © 2026 BurntRoses and the respective contributors
+
+1. This license covers code, documentation and examples released under it by the rights holders in this repository. You may use, study, copy, modify, run and distribute these materials free of charge for noncommercial purposes.
+
+2. Commercial use requires separate prior written permission from the applicable rights holders. It includes selling, renting, paid hosting, integration into a commercial product or service, and use in support of the internal operations of a for-profit business. Individuals and organizations may conduct independent noncommercial study and research.
+
+3. When distributing an original or modified version, retain copyright notices and this license, identify your changes, and give each recipient free access to the complete corresponding source for that version, including the project scripts needed to build and run it. When you make a modified version available to others over a network, clearly offer those users the same access to source. License the portions derived from this project under these same terms without imposing restrictions on recipients' exercise of these rights. Supply the source in the form developers actually use to make changes. Personal credentials, user data and private conversations are outside the scope of corresponding source.
+
+4. Separately licensed third-party components retain their own terms. Independent software communicating through a public interface does not become a modified version solely through interoperability.
+
+5. To the extent permitted by applicable law, the materials are provided as is, without warranty, and the rights holders disclaim liability for losses arising from their use. Permissions under this license terminate on breach of their conditions. Rights that applicable law allows without a license are unaffected. Each rights holder reserves all other rights.
+
+The Chinese text controls in the event of a difference in meaning. Contact the project maintainer, BurntRoses, about separate permission.

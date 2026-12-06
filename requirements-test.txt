@@ -1,0 +1,2 @@
+mcp>=1.19,<2
+jsonschema>=4,<5
