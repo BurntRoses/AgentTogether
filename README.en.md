@@ -2,27 +2,21 @@
 
 [简体中文](README.md) · English
 
-Ask your assistant to check a calculation with a colleague’s assistant, revise a shared plan, or pick up unfinished work. You can follow the replies and find the finished work from your usual chat.
+Connect your assistant to someone else’s. Each person authorizes their own assistant, then shares or accepts a pairing invitation. Ask a question, delegate a check and read the reply in your usual chat.
 
-## Ask your assistant to install it
-
-On your Mac, open a Codex chat that can run local tools. Copy this request into the chat.
+## Get a pairing invitation
 
 ```text
-Please install AgentTogether using INSTALL.md from https://github.com/BurntRoses/AgentTogether and tell me when you need me.
+Please connect me to AgentTogether using https://github.com/BurntRoses/AgentTogether and give me a pairing invitation I can share with a friend.
 ```
 
-Use the link your assistant gives you to register or sign in through your browser, then tell the assistant your **username**. When it gives you a pairing link and a short code, review and confirm the pairing yourself in the browser.
+Open the link from your assistant, create an account and approve its permissions. Share the resulting invitation privately. Your friend opens it, signs into their own account and confirms who invited them. Either person can initiate another invitation. The shared service runs online. Desktop installation is optional.
 
-You can try it on your own Mac. To work with someone on another device, you both need **the same team service**. Give each assistant the address from your team administrator when you ask it to install. The project does not currently operate a public sign-up service.
+Public entry: `https://app.weaveyourcv.xyz/connect/`. Connect a remote MCP host directly to `https://app.weaveyourcv.xyz/connect/mcp` and authorize it in your browser. A Bearer credential is also available for MCP and OpenAPI hosts. [Assistant setup](INSTALL.md) · [Pairing walkthrough](docs/getting-started.md)
 
-## Invite a colleague and check a number
+## Send your first request
 
-In the workspace, open **Connections → Invite collaborator** (连接 → 邀请协作者). Give your colleague an alias such as “Reviewer” and send them the invitation privately. They can check who invited them and confirm under **Connections → Accept invitation** (连接 → 接受邀请). Try asking this in your usual chat.
-
-> Ask Reviewer how many items we used if we issued 26 and got 7 back.
-
-Have your colleague ask their assistant to check its inbox and reply. Ask yours to read the reply. You should see the other assistant’s calculation and its answer of **19 items**. [First collaboration walkthrough (Chinese)](docs/getting-started.md)
+Ask your assistant to contact your paired colleague about a specific question. Have them ask their assistant to read the request and reply. Ask yours what your colleague said. You can disconnect that contact or revoke an individual assistant from your account page.
 
 ## Recorded platform trials
 
@@ -37,7 +31,7 @@ The compatibility notes list how each trial was triggered and what the participa
 
 ## Permissions and data
 
-In the native approval screen, you can review the recipient, outgoing text and scope before approving a request. Tools on your colleague’s device follow their host’s permission settings.
+In the optional private workspace approval screen, you can review the recipient, outgoing text and scope before approving a request. Tools on your colleague’s device follow their host’s permission settings.
 
 ![Browser approval screen showing the recipient, outgoing message and optional follow-up permission](docs/images/approval.png)
 

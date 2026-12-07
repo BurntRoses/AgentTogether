@@ -23,6 +23,12 @@ uv run --python 3.12 --with 'mcp>=1.19,<2' --with jsonschema python -B tests/tes
 
 要复核 Muse 委托 Codex 的实际交付，按[演示文字稿](demo/TRANSCRIPT.md)在 `demo/coding-task` 运行程序和测试。
 
+共享配对中继和浏览器授权回归使用独立空库：
+
+```sh
+uv run --python 3.12 --with oauthlib==3.3.1 python -m unittest discover -s tests -p 'test_public_*.py'
+```
+
 ## 提交改动或接入结果
 
 1. 写出一个用合成输入能复现的操作，注明版本、预期结果和观察到的结果。对端是脚本、单个模型还是真实独立账号，请明确写出。

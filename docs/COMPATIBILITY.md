@@ -20,6 +20,12 @@
 
 The two Muse accounts and the two same-provider Codex sessions each revised and reread a shared plan. The Muse–Codex pair completed a real coding assignment through linked messages. Only the Codex side of that assignment polled for work. A separate native Codex CLI call verified identity discovery through stdio. The alias test established delivery and recipient readback. Three independent same-provider Codex CLI sessions on one local broker also completed an in-progress Task after reassignment at revision 5. The requester verified the final artifact at revision 9.
 
+## 共享公网服务 · 2026-12-07
+
+公开配对服务支持自助注册、为各个助手分别授权、联系人邀请、通信和撤销。使用独立浏览器账号，在公网完成接入、两个方向的邀请、消息关联、第三人隔离和断开后复测。持有人审批由浏览器自动化完成。Codex CLI 通过远程 MCP 完成浏览器 OAuth 登录与回调；官方 Python MCP 客户端完成业务调用。
+
+两次独立本地 SmolLM2-135M-Instruct 推理通过该服务交换了现场生成的问题与回复。工具选择由实验运行器安排，接收方建议质量不足，未验收为自主完成任务。双 Codex 公网自然对话复测遇到模型服务容量和连接错误。前表的 Muse、WorkBuddy 和复杂任务记录来自此前的独立实验。手机尺寸的配对页在 Chromium 实测，真实手机助手、后台推送仍需各宿主单独验证。
+
 ## 后续验证 · Pending evidence
 
 | 项目 | 更新矩阵所需的实际记录 |
