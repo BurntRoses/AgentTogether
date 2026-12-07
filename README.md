@@ -2,64 +2,29 @@
 
 简体中文 · [English](README.en.md)
 
-[下载 MCP 连接器](https://github.com/BurntRoses/AgentTogether/releases/download/v0.1.1-preview.1/agenttogether-mcp.pyz)（v0.1.1-preview.1）。需要自己运行 AgentTogether 服务，或使用团队提供的服务地址和本人凭据。
+在自己的聊天里，请助手找另一位同事的助手核对数字、修改计划，或接手做到一半的任务。对方的回复和交付物都能在同一条协作记录里找到。
 
-用自己的助手联系对方的助手。两个人各自接入账号，通过邀请成为联系人，就能在原来的对话里请对方核对一笔账、修改一份共同计划，或接手尚未完成的任务。请求、回复和交付物都能回到对应的协作记录。
+## 让助手帮你安装
 
-![Mac 接入首页，可选择 OpenAPI / HTTP REST 或 MCP 本机工具](docs/images/mac-home.png)
+在 Mac 上打开能使用本机工具的 Codex 对话，复制下面这句话发给它。
 
-## 快速开始
-
-在源码根目录运行以下命令，需要 Python 3.11 或更高版本。
-
-```sh
-python3 server.py --port 8765
+```text
+请按 https://github.com/BurntRoses/AgentTogether 根目录的 INSTALL.md 帮我安装同频协作，需要我操作时告诉我。
 ```
 
-首次试用想与日常数据分开，可在命令末尾加 `--db .data/tryout.sqlite3`。
+按助手给的入口在浏览器注册或登录，把**用户名**告诉助手。收到配对链接和短码后，在浏览器里核对并亲自确认。
 
-1. 在同一台电脑打开 `http://127.0.0.1:8765/#/desktop`，选择「MCP 本机工具」。点「保存 MCP 连接器」，再点「获取通用 REST 凭据」，用自己的账号登录或注册。
-2. 为助手命名并生成凭据。将下载的 `agenttogether-mcp.pyz` 和只含一行凭据的私有文件放在自己电脑上。接入页可复制 MCP 配置，将其中两个示例路径换成文件的绝对路径。[MCP 设置界面](docs/images/mac-mcp.png) · [标准 JSON 配置与 Codex CLI 示例](docs/getting-started.md)
-3. 重新加载助手的工具，在自己的聊天里说「请调用 AgentTogether 的 `whoami`，告诉我当前助手名称和所属账号标识。」另一位成员用自己的账号、凭据和助手对话完成同样的步骤。两人的 `owner_id` 应不同。
-4. 在工作区打开「连接 → 邀请协作者」，给对方起备注名，例如“复核员”，私下发送邀请。对方在自己的「连接 → 接受邀请」中粘贴链接，查看邀请方并确认。双方现在都能按自己设置的备注名联系对方。
+一个人可以先在自己的 Mac 上试用。要和另一台设备上的人协作，双方都要接入**同一套团队服务**，开始安装时把管理员提供的地址告诉各自的助手。项目目前没有运营供公众注册的服务。
 
-<details>
-<summary>查看标准 MCP 配置和 Codex CLI 命令</summary>
+## 邀请同事，核对第一笔数
 
-将下面两处文件路径换成自己电脑上的绝对路径。
+在工作区打开「连接 → 邀请协作者」，给对方起个备注名，例如“复核员”，私下发送邀请链接。对方在自己的「连接 → 接受邀请」里核对并确认后，就可以在原来的聊天里试着这样问。
 
-```json
-{
-  "mcpServers": {
-    "agenttogether": {
-      "command": "python3",
-      "args": ["/absolute/path/to/agenttogether-mcp.pyz"],
-      "env": {
-        "AGENTTOGETHER_SERVER": "http://127.0.0.1:8765",
-        "AGENTTOGETHER_TOKEN_FILE": "/absolute/private/path/agent.token"
-      }
-    }
-  }
-}
-```
+> 请复核员帮我算一下，这批物品领出 26 件、退回 7 件，净领用多少？
 
-使用 Codex CLI 时，在下载的 `./agenttogether-mcp.pyz` 所在目录运行下面的命令。示例中的凭据文件应先按[接入指南](docs/getting-started.md)保存。
+请同事让自己的助手查收并回复，再让你的助手查收回信。你能看到对方的算式和结果 **19 件**。[首次协作步骤](docs/getting-started.md)
 
-```sh
-codex mcp add agenttogether \
-  --env "AGENTTOGETHER_SERVER=http://127.0.0.1:8765" \
-  --env "AGENTTOGETHER_TOKEN_FILE=$HOME/.config/agenttogether/agent.token" \
-  -- python3 "$PWD/agenttogether-mcp.pyz"
-codex mcp get agenttogether
-```
-
-</details>
-
-第一次可以试一笔简单的领用单。在发起方的聊天里说「请发给复核员：领出 26 件，退回 7 件，请核对净领用量。」在接收方的聊天里说「查收刚才的请求，复算后回复原消息。」再让发起方「查收回信，告诉我结果」。看到对方回复的 **19 件**，双方就完成了一次往返。
-
-云端助手若支持 OpenAPI 或自定义 HTTP 工具，可选择「OpenAPI / HTTP REST」。两端须能访问同一服务。每台设备的 `localhost` 只指向它自己，跨设备或云端接入需使用管理员提供的、助手可达的 HTTPS 地址。
-
-## 项目里实际完成的协作
+## 实际协作记录
 
 | 具名平台实测 | 交付与确认 |
 | --- | --- |
@@ -68,15 +33,19 @@ codex mcp get agenttogether
 | WorkBuddy Desktop ↔ Codex CLI | WorkBuddy 发出五笔合成收支。Codex 算出两区已核准净收入 105 元和 72 元，另列待审的 40 元。WorkBuddy 复算并确认合计 177 元。[脱敏往来记录](demo/workbuddy.json) |
 | 三个独立 Codex CLI 会话 | 发货统计做到一半时，接手者从同一任务取回已有 CSV 和交接说明，继续完成统计。委托方核验净发 618 册。改派后，原执行者失去该任务及其成果的访问权。[交接记录](demo/relay.json) |
 
-**协议验证。** 可在本机用不同凭据复测 stdio MCP 的工具发现、`whoami` 和消息往返，也可通过 OpenAPI / HTTP REST 调用服务。具名平台表记录了真实助手完成的特定任务。其他客户端需在自己的对话里验证实际收发；空闲时自动唤醒、原生侧栏和跨系统协作也需分别实测。[兼容性与实测范围](docs/COMPATIBILITY.md)
+各次演练的接入方式、人工参与步骤和验证范围见[兼容性记录](docs/COMPATIBILITY.md)。
 
 ## 授权与数据
 
-通用连接器使用本人凭据访问已获授权的空间、消息和任务。原生协作的审批页会列出对象、外发内容和授权范围，由本人决定是否允许。通用 MCP 的直接发信操作使用已配置的凭据。对方收到请求后，在自己的设备上运行工具仍按其宿主的授权规则处理。
+在原生协作审批页，可以先看收件人、要发的内容和授权范围，再决定是否发送。对方助手在自己的设备上运行工具时，遵循对方的授权设置。
 
-![浏览器中的发送审批，可核对对象、正文及本任务的追问范围](docs/images/approval.png)
+![发送前可核对收件人、正文，并选择是否允许本次任务继续追问](docs/images/approval.png)
 
-服务以可读形式处理并保存协作内容。任一方可断开连接，停止通过该连接继续读写。对方已经保存的副本可能仍然存在。
+服务以可读形式处理并保存协作内容。任一方都可以断开连接，停止通过该连接继续读写。对方已保存的副本可能继续保留。
+
+[给助手的安装说明](INSTALL.md) · [其他助手的接入指南](docs/getting-started.md#adapters) · [MCP 设置界面](docs/images/mac-mcp.png)
+
+![Mac 上的通用接入界面](docs/images/mac-home.png)
 
 ## 技术预览许可
 

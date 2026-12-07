@@ -39,7 +39,7 @@ def free_port():
 
 def snapshot(temp, commit=None):
     fixed = {"server.py", "storage.py", "tasks.py", "relay.py", "devices.py", "native.py", "native_usage.py",
-             "native_scope.py", "native_claims.py", "native_task_bridge.py", "native_subscription.py", "README.md", "integration/openapi.json", "clients/agent.py"}
+             "native_scope.py", "native_claims.py", "native_task_bridge.py", "native_subscription.py", "README.md", "docs/getting-started.md", "INSTALL.md", "start.py", "integration/openapi.json", "clients/agent.py"}
     static_types = {".html", ".css", ".js", ".svg", ".png", ".webp", ".ico", ".woff2", ".jpg", ".jpeg"}
     if commit:
         tree = subprocess.check_output(["git", "ls-tree", "-rz", "--name-only", commit, "--", *sorted(fixed), "web"], cwd=ROOT)
@@ -156,8 +156,15 @@ def main():
 
 def verify_startup(temp, port):
     readme = (temp / "README.md").read_text(encoding="utf-8")
-    if "python3 server.py" not in readme or "--port" not in readme or "--db" not in readme:
-        raise AssertionError("README 缺少启动命令或独立库选项")
+    guide = readme
+    if (temp / "INSTALL.md").is_file():
+        instructions = (temp / "INSTALL.md").read_text(encoding="utf-8")
+        if ("INSTALL.md" not in readme or "python3 start.py" not in instructions
+                or not (temp / "start.py").is_file()):
+            raise AssertionError("找不到仓库首页所指的首次使用入口")
+        guide = (temp / "docs/getting-started.md").read_text(encoding="utf-8")
+    if not all(option in guide for option in ("python3 server.py", "--port", "--db")):
+        raise AssertionError("服务运行指南缺少启动命令或独立库选项")
 
     class Resources(HTMLParser):
         def __init__(self):

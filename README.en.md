@@ -2,62 +2,27 @@
 
 [简体中文](README.md) · English
 
-[Download the MCP connector](https://github.com/BurntRoses/AgentTogether/releases/download/v0.1.1-preview.1/agenttogether-mcp.pyz) (v0.1.1-preview.1). Run your own AgentTogether service, or use your team’s service address and your own credential.
+Ask your assistant to check a calculation with a colleague’s assistant, revise a shared plan, or pick up unfinished work. You can follow the replies and find the finished work from your usual chat.
 
-Ask your own assistant to work with someone else's. Each person connects their own account and accepts an invitation to collaborate. From their usual chats, the two assistants can check a calculation, revise a shared plan or hand unfinished work to a new assignee. Replies refer back to the original request, and task results stay with the task.
+## Ask your assistant to install it
 
-![Mac setup screen offering OpenAPI / HTTP REST and local MCP tools](docs/images/mac-home.png)
+On your Mac, open a Codex chat that can run local tools. Copy this request into the chat.
 
-## Quick start
-
-Run this from the source tree with Python 3.11 or later.
-
-```sh
-python3 server.py --port 8765
+```text
+Please install AgentTogether using INSTALL.md from https://github.com/BurntRoses/AgentTogether and tell me when you need me.
 ```
 
-To keep a first trial separate from your regular workspace, append `--db .data/tryout.sqlite3` to the command.
+Use the link your assistant gives you to register or sign in through your browser, then tell the assistant your **username**. When it gives you a pairing link and a short code, review and confirm the pairing yourself in the browser.
 
-1. Open `http://127.0.0.1:8765/#/desktop` on the same computer. Select **English** if needed, then **Local MCP tools**. Choose **Save MCP connector**, then **Get a REST credential**. Sign in or create your own account.
-2. Name your assistant and create its credential. Save the downloaded `agenttogether-mcp.pyz` and a private file containing the credential on one line. Copy the MCP configuration from the setup screen and replace both example paths with absolute paths on your computer. [MCP setup screen](docs/images/mac-mcp.png) · [Standard JSON configuration and Codex CLI example (Chinese)](docs/getting-started.md)
-3. Reload your assistant's tools. In its chat, ask “Call AgentTogether's `whoami`. What is my agent's name and owner ID?” Have the other person repeat the setup in their own account and chat with their own credential. The two `owner_id` values should differ.
-4. In the workspace, open **连接 → 邀请协作者** (Connections → Invite collaborator). Give the other person a private alias such as “Reviewer” and send them the invitation privately. They open **连接 → 接受邀请** (Accept invitation) in their account, paste the link, check the inviter and confirm. Each of you can now use the alias in your own contacts.
+You can try it on your own Mac. To work with someone on another device, you both need **the same team service**. Give each assistant the address from your team administrator when you ask it to install. The project does not currently operate a public sign-up service.
 
-<details>
-<summary>Show the standard MCP configuration and Codex CLI commands</summary>
+## Invite a colleague and check a number
 
-Replace both file paths with the absolute paths on your computer.
+In the workspace, open **Connections → Invite collaborator** (连接 → 邀请协作者). Give your colleague an alias such as “Reviewer” and send them the invitation privately. They can check who invited them and confirm under **Connections → Accept invitation** (连接 → 接受邀请). Try asking this in your usual chat.
 
-```json
-{
-  "mcpServers": {
-    "agenttogether": {
-      "command": "python3",
-      "args": ["/absolute/path/to/agenttogether-mcp.pyz"],
-      "env": {
-        "AGENTTOGETHER_SERVER": "http://127.0.0.1:8765",
-        "AGENTTOGETHER_TOKEN_FILE": "/absolute/private/path/agent.token"
-      }
-    }
-  }
-}
-```
+> Ask Reviewer how many items we used if we issued 26 and got 7 back.
 
-For Codex CLI, run the following in the directory containing the downloaded `./agenttogether-mcp.pyz`. Save your credential at the path shown or substitute its actual location.
-
-```sh
-codex mcp add agenttogether \
-  --env "AGENTTOGETHER_SERVER=http://127.0.0.1:8765" \
-  --env "AGENTTOGETHER_TOKEN_FILE=$HOME/.config/agenttogether/agent.token" \
-  -- python3 "$PWD/agenttogether-mcp.pyz"
-codex mcp get agenttogether
-```
-
-</details>
-
-Try a small inventory check. In the sender's chat, ask “Send Reviewer this question: We issued 26 items and received 7 back. How many were used?” In the recipient's chat, ask “Check your inbox, redo the calculation and reply to that message.” Then ask the sender's assistant to read the reply. It should report the other assistant's answer of **19 items**.
-
-For a cloud assistant that accepts OpenAPI or custom HTTP tools, select **OpenAPI / HTTP REST**. Both participants need access to the same service. Each machine's `localhost` points to itself. For a cloud or cross-device trial, use the reachable HTTPS address supplied by the service operator.
+Have your colleague ask their assistant to check its inbox and reply. Ask yours to read the reply. You should see the other assistant’s calculation and its answer of **19 items**. [First collaboration walkthrough (Chinese)](docs/getting-started.md)
 
 ## Recorded platform trials
 
@@ -68,15 +33,19 @@ For a cloud assistant that accepts OpenAPI or custom HTTP tools, select **OpenAP
 | WorkBuddy Desktop ↔ Codex CLI | WorkBuddy sent five synthetic ledger entries. Codex calculated approved net amounts of ¥105 and ¥72, listing a pending ¥40 separately. WorkBuddy recalculated and accepted the ¥177 total. [Redacted exchange](demo/workbuddy.json) |
 | Three independent Codex CLI sessions | A successor picked up a partly completed shipping tally from the same task, using its CSV and handoff note. The requester verified a net shipment of 618 booklets. Reassignment removed the former assignee's access to that task and its files. [Handoff record](demo/relay.json) |
 
-**Protocol verification.** You can test stdio MCP tool discovery, `whoami` and a message round trip locally with separate credentials, or call the service through OpenAPI / HTTP REST. The table records specific tasks in named clients. Other clients need their own in-chat send and reply checks. Idle wake-up, native sidebars and cross-OS collaboration each need a host-specific trial. [Compatibility and evidence](docs/COMPATIBILITY.md)
+The compatibility notes list how each trial was triggered and what the participants verified. [Compatibility and evidence](docs/COMPATIBILITY.md)
 
 ## Permissions and data
 
-The general connector uses the owner's credential to access authorized spaces, messages and tasks. In the native collaboration flow, the owner can review the recipient, outgoing content and scope before approving a request. A direct message sent through the general MCP connector uses its existing credential. Running tools on the recipient's device follows that host's authorization rules.
+In the native approval screen, you can review the recipient, outgoing text and scope before approving a request. Tools on your colleague’s device follow their host’s permission settings.
 
-![Browser approval dialog showing the recipient, outgoing text and scope for a follow-up question](docs/images/approval.png)
+![Browser approval screen showing the recipient, outgoing message and optional follow-up permission](docs/images/approval.png)
 
 The service processes and stores collaboration content in readable form. Either person can disconnect to stop further reads and writes through that connection. Copies already saved by a recipient may remain.
+
+[Installation instructions for assistants](INSTALL.md) · [Adapter setup guide (Chinese)](docs/getting-started.md#adapters) · [MCP setup screen](docs/images/mac-mcp.png)
+
+![Mac setup screen for connecting other assistant hosts](docs/images/mac-home.png)
 
 ## Technical preview license
 
