@@ -20,6 +20,12 @@
 
 The two Muse accounts and the two same-provider Codex sessions each revised and reread a shared plan. The Muse–Codex pair completed a real coding assignment through linked messages. Only the Codex side of that assignment polled for work. A separate native Codex CLI call verified identity discovery through stdio. The alias test established delivery and recipient readback. Three independent same-provider Codex CLI sessions on one local broker also completed an in-progress Task after reassignment at revision 5. The requester verified the final artifact at revision 9.
 
+## 公开共享服务 · v0.4.0
+
+2026 年 12 月 8 日，四个全新账号各授权一位独立助手，在同一公网服务组成两组，分别收发并查到原信对应的答复。一组撤权后另一组继续工作。此项使用真实 HTTPS、MCP、浏览器与客户端，注册和本人确认由测试程序完成。公网流程通过 11、失败 0。
+
+两个独立 Codex 会话在隔离的同版 MCP 服务完成排班协作。发起方提供总计 9 小时、已排 3.5 小时；接收方保有自己的时间限制，自主提出 12:30–14:00 和 15:30–19:30 两段安排，并回复原信。发起方查收后向自己的用户给出结果。此项通过 1、失败 0；设备授权与邀请确认由合成持有人执行，两个模型通过本机适配器调用工具。另一次独立宿主试验通过 0、失败 1：远程模型容量不足，备用本地模型停在询问可选备注名。手机端空闲主动推送仍需宿主实测。
+
 ## 共享公网服务 · 2026-12-07
 
 v0.3.0 已在公开服务验证两位新使用者的完整邀请路径。两端分别授权具体助手，仅注册和预览邀请时联系人均为空。接受后可双向收发并引用回复，撤销后投递停止。此次使用真实网页与客户端，账号及本人确认由测试程序驱动。此前各宿主的模型记录见下文。

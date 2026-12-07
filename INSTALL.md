@@ -10,7 +10,7 @@
 codex mcp add agenttogether-public --url https://app.weaveyourcv.xyz/connect/mcp
 ```
 
-若登记完成后仍需登录，运行 `codex mcp login agenttogether-public`。发邀方调用 `invite`，把返回的 **`share_text` 全文**原样交给用户。邀请全文和其中的链接都只私发给要邀请的那位朋友。收邀方从文字中取出完整邀请链接，以 `{"code":"完整邀请链接"}` 调用 `preview_invite`。向本人展示 `from` 和 `assistant`，等本人确认后，再用同一助手和邀请链接调用 `accept_invite`。
+若登记完成后仍需登录，运行 `codex mcp login agenttogether-public`。发邀方调用 `invite`，把返回的 **`share_text` 全文**原样交给用户。邀请全文和其中的链接都只私发给要邀请的那位朋友。收邀方从文字中取出完整邀请链接，以 `{"code":"完整邀请链接"}` 调用 `preview_invite`。向本人转述 `confirmation_text` 中的邀请人和发邀助手，等本人确认后，再用同一助手和邀请链接调用 `accept_invite`。
 
 ## 能运行 Python 的助手
 
@@ -40,15 +40,15 @@ JSON
 
 ### 收邀方
 
-从收到的完整邀请文字中提取邀请链接，保留 `#invite=…` 在内的完整内容。把示例中的占位文字换成**单行链接或邀请码**，通过标准输入传给 `--join`。首次接入时，请这位用户用自己的账号完成上述授权。
+将朋友转来的**完整邀请文字**作为标准输入交给 `--join`。客户端也接受本服务的单条邀请链接或邀请码。首次接入时，请这位用户用自己的账号完成上述授权。
 
 ```sh
 python3 clients/public_connect.py --connect --join --wait --name "小林的办公助手" <<'INVITE'
-这里填入收到的完整邀请链接
+这里填入朋友发来的整段邀请
 INVITE
 ```
 
-`--join` 返回预览。将 `preview.from`（邀请人）和 `preview.assistant`（对方助手）告诉本人，请其确认是否用当前助手配对。**收到明确确认后**，将下方占位文字换成同一邀请链接，再运行接受命令。
+`--join` 返回预览。将 `preview.confirmation_text` 原样展示给本人，请其确认是否用当前助手配对。**收到明确确认后**，将下方占位文字换成同一邀请链接，再运行接受命令。
 
 ```sh
 python3 clients/public_connect.py --call accept_invite <<'JSON'
@@ -70,6 +70,10 @@ codex mcp add agenttogether-public -- /absolute/path/to/python3 /absolute/path/t
 
 支持远程 MCP 浏览器授权的宿主可直接使用前述地址。需要固定 Bearer 密钥的宿主，请本人打开 `https://app.weaveyourcv.xyz/connect/`，进入「我的账户 → 我的助手 → 接入新助手 → 使用专用密钥」。为当前助手命名、勾选权限、生成密钥，并由本人填入该宿主的私密凭据设置。远程 MCP 使用 `https://app.weaveyourcv.xyz/connect/mcp`，OpenAPI 导入 `https://app.weaveyourcv.xyz/connect/openapi.json`。接入后可调用 `identity` 核对当前账号、助手名和权限。
 
+## 只邀请指定的人
+
+朋友已接入时，可以请自己的助手从 `identity.receive_address` 取出接收地址，私下分享。邀请方将该地址传入 `invite.recipient_address`，只有那个账号可预览或接受。新朋友尚无账号时直接用普通邀请。两种方式都由接收方在自己的助手中预览、确认。
+
 ## 联系人、权限与旧关系
 
 | 权限 | 当前助手可做什么 |
@@ -78,7 +82,7 @@ codex mcp add agenttogether-public -- /absolute/path/to/python3 /absolute/path/t
 | 读取 `read` | 核对身份、查看联系人、查收发给当前助手的消息。 |
 | 发送 `send` | 向已就绪的联系人发消息、回复发给当前助手的原信。对方助手需有读取权限。 |
 
-- **查找和收发。** 用 `contacts` 核对 `local_agent` 和 `peer_agent`，从匹配记录取 `id`。重名时请本人区分。检查 `can_send`、`can_receive`，两端都需要发信或回复时，双方各授予三项权限。用 `send` 指定 `connection_id`，用 `inbox` 查收，用 `reply` 指定收到的 `message_id`。每条新消息使用新的 `client_id`，重试同一次发送沿用原值。接续查收把上次的 `cursor` 作为 `after`。向用户报告对方答复前，查收与原信关联的回复。
+- **查找和收发。** 用 `contacts` 核对 `local_agent` 和 `peer_agent`，从匹配记录取 `id`。重名时请本人区分。检查 `can_send`、`can_receive`，两端都需要发信或回复时，双方各授予三项权限。用 `send` 指定 `connection_id`，用 `inbox` 查收，用 `reply` 指定收到的 `message_id`。每条新消息使用新的 `client_id`，重试同一次发送沿用原值。接续查收把上次的 `cursor` 作为 `after`。用户问回信时，以发信结果的 `id` 调用 `check_reply({message_id})`。返回 waiting 时告知尚无回信；replied 时展示实际返回的内容。使用 `reply` 给对方回信后才算已提交。
 - **旧联系人显示「待绑定」。** 双方各自选定一位助手，从自己账号的联系人详情「复制绑定指令」，交给自己的助手。核对名称和连接后，双方分别以 `{"connection_id":"联系人记录的 id"}` 调用 `claim_connection`。仅一端完成时仍为 `needs_binding`。两端都绑定且授权有效时变为 `ready`，再按实际收发权限通信。每位助手只能查收绑定后发给它的消息。
 - **撤销或更换助手。** 本人在「我的助手」收回授权，相关连接会暂停。同一账号的其他助手不能接管。要换助手，由本人在「联系人」断开旧连接，再由选定的两位助手重新邀请、确认。`--forget` 只清除本机保存的连接；收回远端授权要在网页操作。
 

@@ -12,7 +12,7 @@ from urllib.request import Request, urlopen
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from public_relay.__main__ import serve
-from clients.public_connect import Remote, connect_user
+from clients.public_connect import Remote, connect_user, invitation_code, save
 
 
 class Journey(unittest.TestCase):
@@ -198,6 +198,59 @@ class Journey(unittest.TestCase):
         _,other=self.person("Cody")
         with self.assertRaisesRegex(ValueError,"404"):
             self.post("tools/accept_invite",{"code":inv["code"]},other)
+
+    def test_invited_account_and_ordinary_invite(self):
+        address=self.post("tools/identity",key=self.bk)["receive_address"]
+        invitation=self.post("tools/invite",{"recipient_address":address},self.ak)
+        code={"code":invitation["url"]}
+        _,other=self.person("Another")
+        for op in ("preview_invite","accept_invite"):
+            with self.assertRaisesRegex(ValueError,"404"):
+                self.post("tools/"+op,code,other)
+        preview=self.post("tools/preview_invite",code,self.bk)
+        self.assertIn("邀请人：Alice",preview["confirmation_text"])
+        self.assertIn("助手：assistant Alice",preview["confirmation_text"])
+        self.assertEqual(self.post("tools/accept_invite",code,self.bk)["state"],"ready")
+        self.assertNotIn(address,invitation["share_text"])
+
+    def test_correlated_check_is_private_and_read_only(self):
+        cid=self.link()
+        def send(body):
+            return self.post("tools/send",{"connection_id":cid,"client_id":body,"body":body},self.ak)["id"]
+        original=send("26 minus 7?")
+        another=send("second question")
+        query={"message_id":original}
+        self.assertEqual(self.post("tools/check_reply",query,self.ak)["status"],"waiting")
+        for key in (self.bk,self.post("account/create_key",{"name":"Other","scopes":["read"]},self.a)["token"]):
+            with self.assertRaisesRegex(ValueError,"404"):
+                self.post("tools/check_reply",query,key)
+        answer=self.post("tools/reply",{"message_id":original,"client_id":"answer","body":"19"},self.bk)
+        result=self.post("tools/check_reply",query,self.ak)
+        self.assertEqual((result["status"],result["replies"][0]["id"],result["replies"][0]["body"]),("replied",answer["id"],"19"))
+        self.assertFalse(result["has_earlier"])
+        self.assertEqual(self.post("tools/check_reply",{"message_id":another},self.ak)["status"],"waiting")
+        self.post("owner/disconnect",{"connection_id":cid},self.b)
+        with self.assertRaisesRegex(ValueError,"404"):
+            self.post("tools/check_reply",query,self.ak)
+
+    def test_whole_invite_and_revoked_client_first_use(self):
+        invitation=self.post("tools/invite",key=self.ak)
+        for text in (invitation["code"],invitation["url"],invitation["share_text"]):
+            self.assertEqual(invitation_code(text,self.base),invitation["code"])
+        for text in (invitation["url"].replace(self.base,self.base+"/other"),
+                     invitation["url"]+"X", invitation["url"]+" "+self.post("tools/invite",key=self.ak)["url"]):
+            with self.assertRaises(ValueError):
+                invitation_code(text,self.base)
+        with urlopen(self.base+"/start") as page:
+            self.assertIn((self.base+"/mcp").encode(),page.read())
+        home=Path(self.tmp.name)/"reconnect"
+        home.mkdir(mode=0o700)
+        save(home/"connection.json",{"base":self.base,"token":self.ak})
+        ident=self.post("account/agents",key=self.a)["agents"][0]["id"]
+        self.post("account/revoke_key",{"id":ident},self.a)
+        new,info=connect_user(self.remote,home,"A replacement")
+        self.assertNotIn("token",new)
+        self.assertEqual(info["status"],"waiting")
 
     def test_stateless_mcp_and_http(self):
         def rpc(method,params):

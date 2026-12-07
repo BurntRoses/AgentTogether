@@ -30,6 +30,10 @@
     <section id="authPage" hidden>
       <h1 id="authTitle" tabindex="-1">登录我的账户</h1>
       <p class="intro" id="authIntro"></p>
+      <div id="moveConsent" hidden>
+        <button class="secondary" id="copyConsent">复制授权地址</button>
+        <p class="hint">在已登录的同频协作页打开「我的账户 → 继续助手授权」，粘贴地址。</p>
+      </div>
       <form id="auth">
         <div class="switch" role="group" aria-label="账户入口">
           <button type="button" id="loginTab" aria-pressed="true">登录</button>
@@ -38,22 +42,53 @@
         <label id="displayLabel" hidden>显示名称<input id="display" maxlength="40" autocomplete="nickname"></label>
         <label>用户名<input id="username" required minlength="2" maxlength="100" autocomplete="username"></label>
         <label>密码<input id="password" required type="password" minlength="8" maxlength="256" autocomplete="current-password"></label>
-        <button class="primary" id="submitAuth">登录并继续</button>
+        <div class="actions"><button class="primary" id="submitAuth">登录并继续</button><a class="back" id="forgot" href="#recover">忘记密码</a></div>
       </form>
     </section>
 
     <section id="account" hidden>
       <h1 tabindex="-1">我的账户</h1><p id="accountName" class="intro"></p>
       <nav class="menu" aria-label="账户管理">
+        <a href="#resumeConsent"><span>继续助手授权<small>粘贴原助手给你的授权地址</small></span></a>
         <a href="#agents"><span>我的助手<small>查看授权、使用记录和接入设置</small></span></a>
         <a href="#contacts"><span>联系人<small>查看双方助手和连接状态</small></span></a>
         <a href="#messages"><span>收到的消息</span></a>
+        <a href="#recoveryIssue"><span>保存恢复码</span></a>
       </nav>
       <button class="quiet foot-action" id="logout">退出登录</button>
     </section>
 
+    <section id="recoveryIssue" hidden>
+      <h1 tabindex="-1">保存恢复码</h1>
+      <p class="intro">忘记密码时，用恢复码找回账号。请将它保存到密码管理器。</p>
+      <form id="issueForm" autocomplete="off">
+        <label>当前密码<input id="issuePassword" required type="password" maxlength="256" autocomplete="off"></label>
+        <p class="hint">每次生成新码，旧恢复码立即失效。</p>
+        <button class="primary">验证密码并生成恢复码</button>
+      </form>
+      <div id="issuedRecovery" hidden>
+        <label>新恢复码（仅本次显示）<input id="issuedCode" readonly type="password" autocomplete="off"></label>
+        <div class="actions"><button id="copyRecovery" class="primary">复制恢复码</button><a class="secondary" href="#account">已保存</a></div>
+      </div>
+    </section>
+    <section id="recover" hidden>
+      <h1 tabindex="-1">找回账号</h1><p class="intro">请输入此前保存的恢复码。没有恢复码无法自动重置密码。</p>
+      <form id="recoverForm" autocomplete="off">
+        <label>用户名<input id="recoverName" required maxlength="100" autocomplete="off"></label>
+        <label>恢复码<input id="recoverCode" required type="password" autocomplete="off" spellcheck="false"></label>
+        <label>新密码（至少 8 个字符）<input id="recoverPassword" required type="password" minlength="8" maxlength="256" autocomplete="off"></label>
+        <button class="primary" id="resetPassword">重置密码</button>
+      </form>
+    </section>
+    <section id="resumeConsent" hidden>
+      <h1 tabindex="-1">继续助手授权</h1>
+      <form id="resumeForm">
+        <label>授权地址<input id="consentAddress" type="url" required autocomplete="off" spellcheck="false" placeholder="粘贴助手授权地址"></label>
+        <button class="primary">核对助手和权限</button>
+      </form>
+    </section>
     <section id="consent" hidden>
-      <h1 tabindex="-1">授权我的助手</h1><p id="deviceText" class="intro"></p>
+      <h1 tabindex="-1">授权我的助手</h1><p id="consentOwner" class="meta"></p><p id="deviceText" class="intro"></p>
       <form id="grantForm" hidden>
         <label id="verifyLabel" hidden>助手显示的核对码<input id="verifyCode" type="text" autocomplete="off" spellcheck="false" autocapitalize="characters"></label>
         <fieldset><legend>允许这位助手</legend><div id="deviceRights" class="rights"></div></fieldset>
@@ -62,6 +97,12 @@
       </form>
     </section>
 
+    <section id="connected" hidden>
+      <h1 tabindex="-1">已授权助手</h1>
+      <p class="return-step">回到原助手，继续接入或接受邀请。</p>
+      <p class="hint">打开刚才的对话。收到邀请时，先核对邀请人，再决定是否接受。</p>
+      <a class="secondary" href="#account">我的账户</a>
+    </section>
     <section id="agents" hidden>
       <h1 tabindex="-1">我的助手</h1>
       <div id="agentList" class="menu"></div>

@@ -7,10 +7,10 @@ Connect an assistant you choose to an assistant your friend chooses. Ask a quest
 ## Get a pairing invitation
 
 ```text
-Please connect this assistant to AgentTogether using https://github.com/BurntRoses/AgentTogether. Let me authorize it, then give me the full invitation text to share with my friend’s assistant.
+Please connect this assistant to AgentTogether using https://app.weaveyourcv.xyz/connect/start and follow its setup guide. Let me authorize it, then give me the full invitation text to share with my friend’s assistant.
 ```
 
-1. Authorize your chosen assistant with your own account. Send its **entire invitation message** (the returned `share_text`, including the link) in a private message to the intended friend only. Keep the link just as private as the full message.
+1. Authorize your chosen assistant with your own account. Send its **entire invitation message** in a private message to the intended friend only. If your friend already has an account, they can share their receive address and you can restrict the invitation to them.
 2. Your friend pastes the message into their chosen assistant and authorizes it with their own account. If they received just the link, they can open it and select “复制给我的助手” (Copy for my assistant).
 3. Their assistant previews the invitation and tells them the names of the sender and the sending assistant. Once your friend confirms, their assistant accepts. Either person can initiate a pairing.
 
@@ -21,6 +21,10 @@ The account page is at `https://app.weaveyourcv.xyz/connect/`. Remote MCP hosts 
 ## Send your first request
 
 Ask your assistant to send a question to your paired colleague. Your colleague asks their assistant to read it and reply. Ask yours to check for the reply.
+
+## Account recovery
+
+Save a one-time recovery code from your account page in a password manager. If you lose your password, use the recovery option on the login page. A successful reset signs out previous sessions and revokes the previous assistant grants. Reconnect the assistants you choose.
 
 ## Recorded platform trials
 

@@ -7,8 +7,10 @@ const base = new URL("./", relayScript.origin + relayScript.pathname);
 const repository = "https://github.com/BurntRoses/AgentTogether";
 const rights = {pair: "配对和管理联系人", read: "查看联系人和来信", send: "发送消息和回复"};
 const states = {ready: "已连接", paused: "已暂停", needs_binding: "待绑定"};
-const pages = ["landing", "authPage", "account", "consent", "agents", "agent", "access", "key", "contacts", "contact", "messages"];
+const pages = ["landing", "authPage", "account", "recover", "recoveryIssue", "resumeConsent", "consent", "connected", "agents", "agent", "access", "key", "contacts", "contact", "messages"];
 const parents = {
+  resumeConsent: ["account", "我的账户"],
+  recoveryIssue: ["account", "我的账户"],
   agents: ["account", "我的账户"], contacts: ["account", "我的账户"], messages: ["account", "我的账户"],
   agent: ["agents", "我的助手"], access: ["agents", "我的助手"], key: ["access", "接入新助手"],
   contact: ["contacts", "联系人"]
@@ -17,10 +19,19 @@ let session = "", ownerName = "", registering = false, page = "", revision = 0;
 let publicHash = "#home", selected = null, request = null, requiresCode = false;
 let cursor = null, confirmTask = null, confirmBusy = false, readingMail = false;
 let lastHash = "", returnSpot = new Map();
+let loginReturn = "#account", passwordReset = false;
 
+// A full navigation discards the owner session. Transfer only the request into an existing tab.
+function authorization(hash) {
+  const match = /^#(device|authorize)=([A-Za-z0-9_-]{43})$/.exec(hash);
+  if (!match) return null;
+  return match[1] === "device" ? {view: "consent", device: match[2]} : {view: "consent", oauth: match[2]};
+}
 function route() {
   const hash = location.hash.slice(1);
   if (!hash || hash === "home") return {view: "landing"};
+  if (hash === "recover") return {view: session ? "account" : "recover"};
+  if (hash === "connected" && history.state?.assistantApproved === true) return {view: "connected"};
   // Match the entire fragment. Only the service's 43-character token may enter a prompt.
   const invite = /^(?:invite=|code=|invite\/|code\/|invite\?code=)([A-Za-z0-9_-]{43})$/.exec(hash);
   if (invite) return {view: "landing", invitation: new URL("#invite=" + invite[1], base).href};
@@ -28,8 +39,9 @@ function route() {
   if (fields.has("invite") || fields.has("code") || /^(?:invite|code)(?:[/?=&]|$)/i.test(hash)) {
     return {view: "landing", invalid: true};
   }
-  if (fields.get("authorize")) return {view: "consent", oauth: fields.get("authorize")};
-  if (fields.get("device")) return {view: "consent", device: fields.get("device")};
+  if (fields.has("authorize") || fields.has("device")) {
+    return authorization(location.hash) || {view: "landing", invalid: true, badConsent: true};
+  }
   const [view, id] = hash.split("/");
   return view === "account" || Object.hasOwn(parents, view) ? {view, id} : {view: "landing", invalid: true};
 }
@@ -50,12 +62,18 @@ function dateText(value) {
   return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString("zh-CN", {dateStyle: "medium", timeStyle: "short"});
 }
 async function api(path, data = {}) {
+  const ownerSession = session;
   const headers = {"Content-Type": "application/json"};
   if (session) headers.Authorization = "Bearer " + session;
   const response = await fetch(new URL(path, base), {
     method: "POST", headers, body: JSON.stringify(data), credentials: "omit", redirect: "error"
   });
   const result = await response.json();
+  if (response.status === 401 && ownerSession && session === ownerSession) {
+    session = ownerName = "";
+    await render();
+    status("登录已失效，请重新登录。");
+  }
   if (!response.ok) throw Error(result.error || "请求失败，请重试。");
   return result;
 }
@@ -123,6 +141,7 @@ function tab(create) {
   registering = create;
   $("displayLabel").hidden = !create;
   $("display").required = create;
+  $("forgot").hidden = create;
   $("password").autocomplete = create ? "new-password" : "current-password";
   $("submitAuth").textContent = create ? "创建并继续" : "登录并继续";
   $("registerTab").setAttribute("aria-pressed", String(create));
@@ -130,28 +149,57 @@ function tab(create) {
 }
 $("registerTab").onclick = () => tab(true);
 $("loginTab").onclick = () => tab(false);
+$("forgot").onclick = () => {
+  loginReturn = authorization(location.hash) ? location.hash : "#account";
+};
 
-function landing({invitation, invalid}) {
+function promptAddress(label, address) {
+  const url = new URL(address);
+  const line = el("span", "\n", "prompt-source");
+  line.append(el("span", label + " ", "source-label"));
+  const value = el("span", "", "source-address");
+  const parts = [url.origin + "/", ...(url.pathname.slice(1).match(/[^/]+\/?/g) || [])];
+  if (url.hash) {
+    const code = url.hash.slice("#invite=".length);
+    parts.push("#invite=" + code.slice(0, 21), code.slice(21));
+  }
+  for (const part of parts) value.append(el("span", part, "address-part"));
+  line.append(value);
+  return line;
+}
+function landing({invitation, invalid, badConsent}) {
   publicHash = invitation ? new URL(invitation).hash : "#home";
   $("copyPrompt").hidden = $("promptBox").hidden = Boolean(invalid);
   if (invalid) {
-    $("landingTitle").textContent = "邀请链接无效";
-    $("landingIntro").textContent = "请向朋友重新索取完整邀请指令。";
+    $("landingTitle").textContent = badConsent ? "授权地址无效" : "邀请链接无效";
+    $("landingIntro").textContent = badConsent ? "请回到原助手重新发起授权。" : "请向朋友重新索取完整邀请指令。";
     $("promptText").replaceChildren();
     return;
   }
   $("landingTitle").textContent = invitation ? "有人邀请你协作" : "邀请朋友的助手";
-  $("landingIntro").textContent = invitation ? "把邀请交给自己的助手。它会帮你核对邀请人，再由你决定是否接受。" : "把下面的话发给自己的助手，再把它返回的完整邀请指令私下发给朋友。";
+  $("landingIntro").textContent = invitation ? "邀请仅供指定的朋友使用。请交给自己的助手核对邀请人。" : "请自己的助手生成完整邀请指令，只私发给想邀请的那位朋友。";
   const instruction = invitation
-    ? "请按下面的 GitHub 说明接入同频协作，先让我用自己的账号授权当前助手。再告诉我邀请人和对方助手是谁，等我确认后再接受邀请。"
-    : "请按下面的 GitHub 说明接入同频协作，先让我用自己的账号授权当前助手，再生成配对邀请。请把服务返回的完整邀请指令原样发给我，方便我整段私发给朋友。";
-  const lines = [instruction, "接入说明 " + repository];
-  if (invitation) lines.push("邀请链接 " + invitation);
-  $("promptText").replaceChildren(...lines.map((line, index) =>
-    el("span", (index ? "\n" : "") + line, index ? "prompt-url" : "")));
+    ? "请按接入说明连接同频协作，先让我用自己的账号授权当前助手。再告诉我邀请人和对方助手是谁，等我确认后再接受邀请。"
+    : "请按接入说明连接同频协作，让我先授权当前助手，再生成邀请。请把完整邀请指令原样给我，由我私发给指定的朋友。";
+  $("promptText").replaceChildren(instruction, promptAddress("接入说明", new URL("start", base).href));
+  if (invitation) $("promptText").append(promptAddress("邀请链接", invitation));
+  $("promptText").append(promptAddress("备用说明 · GitHub", repository));
   $("copyPrompt").textContent = invitation ? "复制给我的助手" : "复制发邀指令";
 }
 action("copyPrompt", button => copy(button, $("promptText").textContent, "指令已复制，请粘贴到自己的助手。"));
+action("copyConsent", button => {
+  if (!authorization(location.hash)) return;
+  return copy(button, base.href + location.hash, "已复制。请到已登录页的「继续助手授权」中粘贴。");
+});
+action("resumeForm", () => {
+  const value = $("consentAddress").value.trim();
+  const url = URL.canParse(value) ? new URL(value) : null;
+  if (!url || url.href !== base.href + url.hash || !authorization(url.hash)) {
+    throw Error("请粘贴本服务的完整助手授权地址。");
+  }
+  $("consentAddress").value = "";
+  location.hash = url.hash;
+});
 
 action("auth", async () => {
   const start = revision;
@@ -168,6 +216,41 @@ action("logout", async () => {
   await api("account/logout");
   session = "";
   location.replace(base.href);
+});
+function clearRecovery() {
+  $("issueForm").reset();
+  $("recoverForm").reset();
+  $("issuedCode").value = "";
+  $("issuedRecovery").hidden = true;
+  $("issueForm").hidden = false;
+}
+action("issueForm", async () => {
+  const start = revision;
+  const response = api("account/recovery_issue", {password: $("issuePassword").value});
+  $("issuePassword").value = "";
+  const result = await response;
+  if (start !== revision) return;
+  if (typeof result.recovery_code !== "string" || !result.recovery_code) throw Error("未收到恢复码，请重新生成。");
+  $("issuedCode").value = result.recovery_code;
+  $("issueForm").hidden = true;
+  $("issuedRecovery").hidden = false;
+  $("copyRecovery").focus();
+});
+action("copyRecovery", button => copy(button, $("issuedCode").value, "已复制，请保存到密码管理器。"));
+action("recoverForm", button => {
+  confirmDanger(button, "确认重置密码？", "所有旧会话都会退出，助手授权将被收回。尚未接受的邀请会取消，本次恢复码也会失效。", "确认重置", async () => {
+    const start = revision;
+    const result = await api("account/recover", {
+      username: $("recoverName").value.trim(), recovery_code: $("recoverCode").value.trim(), new_password: $("recoverPassword").value
+    });
+    if (start !== revision) return;
+    if (result.ok !== true) throw Error("重置未完成，请重试。");
+    $("username").value = $("recoverName").value.trim();
+    clearRecovery();
+    tab(false);
+    passwordReset = true;
+    return loginReturn;
+  });
 });
 
 function facts(id, pairs) {
@@ -254,6 +337,7 @@ $("confirm").onclick = async () => {
   $("cancel").disabled = $("confirm").disabled = true;
   try {
     const destination = await confirmTask();
+    if (!destination) return;
     $("confirmDialog").close();
     returnSpot.delete(destination);
     location.replace(destination);
@@ -287,6 +371,7 @@ async function loadConsent(next, start) {
   $("verifyCode").required = false;
   $("verifyCode").value = "";
   $("deviceText").textContent = "正在读取授权申请…";
+  $("consentOwner").textContent = "当前账号 · " + ownerName;
   const oauth = Boolean(next.oauth);
   const info = await api(oauth ? "account/oauth_info" : "account/device_info", oauth ? {request: next.oauth} : {code: next.device});
   if (start !== revision) return;
@@ -295,7 +380,7 @@ async function loadConsent(next, start) {
   $("verifyCode").required = requiresCode;
   $("verifyCode").disabled = !requiresCode;
   const supported = oauth || requiresCode;
-  $("deviceText").textContent = oauth ? "「" + info.name + "」请求连接。授权后将返回 " + info.destination + "。"
+  $("deviceText").textContent = oauth ? "「" + info.name + "」请求连接。授权后将自动返回 " + info.destination + "，继续原助手的操作。"
     : requiresCode ? "「" + info.name + "」请求连接。请在发起申请的助手中查看核对码。"
     : "这次申请使用旧版授权方式，请回到助手重新发起连接。";
   scopeForm("deviceRights", oauth ? info.scopes : Object.keys(rights));
@@ -325,10 +410,18 @@ async function decide(allow) {
     const result = await api("account/" + (oauth ? "oauth_" : "") + operation, data);
     if (start !== revision) return;
     $("verifyCode").value = "";
-    if (oauth) { location.assign(result.redirect); return; }
-    history.replaceState(null, "", "#account");
-    await render();
-    status(allow ? "已授权，回到刚才的助手即可继续。" : "已拒绝这次连接。");
+    if (allow) {
+      history.replaceState({assistantApproved: true}, "", "#connected");
+      await render();
+    }
+    if (oauth) {
+      // The service validated this callback. Complete the existing host flow immediately.
+      location.assign(result.redirect);
+    } else if (!allow) {
+      history.replaceState(null, "", "#account");
+      await render();
+      status("已拒绝这次连接。");
+    }
   } finally {
     deciding = false;
     $("approve").disabled = $("deny").disabled = false;
@@ -388,10 +481,11 @@ async function render() {
   }
   lastHash = location.hash || "#home";
   const restore = returnSpot.get(lastHash);
-  page = next.view !== "landing" && !session ? "authPage" : next.view;
+  page = !session && !["landing", "connected", "recover"].includes(next.view) ? "authPage" : next.view;
   selected = request = null;
   if (previous === "consent") $("verifyCode").value = "";
   if (previous === "authPage" && page !== previous) $("password").value = "";
+  if (previous === "recover" || previous === "recoveryIssue") clearRecovery();
   if (previous === "key" && page !== previous) {
     $("secret").value = "";
     $("keyBox").hidden = true;
@@ -402,15 +496,20 @@ async function render() {
   status();
   $("retry").hidden = true;
   if (page === "landing") landing(next);
-  const parent = parents[page] || [publicHash, publicHash === "#home" ? "返回首页" : "返回邀请"];
-  $("backBar").hidden = page === "landing";
+  const parent = page === "recover" ? [loginReturn, "返回登录"] : parents[page] || [publicHash, publicHash === "#home" ? "返回首页" : "返回邀请"];
+  $("backBar").hidden = page === "landing" || page === "connected";
   $("back").href = parent[0].startsWith("#") ? parent[0] : "#" + parent[0];
   $("backLabel").textContent = parent[1];
   $("accountLink").hidden = page !== "landing";
   if (page === "authPage") {
     const consent = next.view === "consent";
+    $("moveConsent").hidden = !consent;
     $("authTitle").textContent = consent ? "授权我的助手" : "登录我的账户";
-    $("authIntro").textContent = consent ? "使用本人的账号登录后，核对助手和权限。" : "使用本人的账号管理助手、联系人和消息。";
+    $("authIntro").textContent = consent ? "请本人在此页登录，或用已登录的标签页继续。" : "管理自己的助手和联系人。";
+    if (passwordReset) {
+      status("密码已重置。请用新密码登录，再保存新的恢复码。");
+      passwordReset = false;
+    }
   }
   if (page === "account") $("accountName").textContent = ownerName;
   const heading = $(page).querySelector("h1");
@@ -437,4 +536,9 @@ async function render() {
 }
 $("retry").onclick = render;
 window.addEventListener("hashchange", render);
+window.addEventListener("pagehide", () => {
+  clearRecovery();
+  $("manualText").value = "";
+  $("password").value = $("verifyCode").value = $("secret").value = "";
+});
 render();

@@ -40,7 +40,14 @@ h2,legend { font-size:1rem; font-weight:650 }
 .instruction p { line-height:1.8; margin:10px 0 21px; white-space:pre-line }
 #landing .instruction { margin-top:24px }
 #promptText { margin-bottom:0; user-select:all }
-.prompt-url { color:var(--muted); font-size:.9rem; overflow-wrap:anywhere }
+.prompt-source { display:block; margin-top:14px; white-space:normal }
+.source-label { display:block; color:var(--muted); font-size:.8rem; font-weight:600 }
+.source-address { display:block; font: .84rem/1.55 ui-monospace,monospace }
+.address-part { display:inline-block; max-width:100%; overflow-wrap:anywhere; vertical-align:top }
+#moveConsent { margin-bottom:24px; padding-bottom:4px; border-bottom:1px solid var(--line) }
+#consentOwner { margin:14px 0 0 }
+.return-step { margin-top:18px; font-size:1.18rem; font-weight:600; text-wrap:balance }
+#connected .hint { margin:8px 0 24px }
 #copyPrompt { padding-inline:22px }
 
 button,.secondary { font-family:inherit; font-size:.94rem; font-weight:600; line-height:1.4; border:0; padding:10px 16px; cursor:pointer; color:var(--ink); background:var(--soft) }

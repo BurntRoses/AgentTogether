@@ -1,6 +1,7 @@
 """Connect an assistant to the shared service. No local server or desktop app required."""
 import argparse
 import json
+import re
 from pathlib import Path
 import ssl
 import sys
@@ -15,6 +16,12 @@ else:
     import plugin_platform as platform
 
 DEFAULT="https://app.weaveyourcv.xyz/connect"
+class ServiceError(ValueError):
+    def __init__(self, status, message):
+        super().__init__(f"HTTP {status} · {message}")
+        self.status = status
+
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,*args):
         return None
@@ -49,7 +56,21 @@ class Remote:
                     message=json.loads(exc.read(2048)).get("error")
             except ValueError:
                 message=None
-            raise ValueError(f"HTTP {exc.code} · {message or '请检查服务或重新连接'}") from None
+            raise ServiceError(exc.code, message or "请检查服务或重新连接") from None
+
+
+def invitation_code(text, base):
+    """Accept a raw code, the official link or a whole invitation pasted by the host."""
+    token = r"[A-Za-z0-9_-]{43}"
+    text = text.strip()
+    if re.fullmatch(token, text):
+        return text
+    # Only links issued by this configured relay may be passed to its acceptance flow.
+    pattern = r"(?<![A-Za-z0-9_/?=&%])" + re.escape(base.rstrip("/") + "/#invite=") + "(" + token + r")(?=$|[\s。，；！？、）)！])"
+    matches = set(re.findall(pattern, text))
+    if len(matches) != 1:
+        raise ValueError("请粘贴一份来自当前服务的完整邀请，或请朋友重新发给你")
+    return matches.pop()
 
 
 def read_state(path,base):
@@ -70,16 +91,23 @@ def connect_user(remote,home,name):
     with platform.directory_lock(home):
         state=read_state(path,remote.base)
         if "token" in state:
-            info=remote.post("tools/identity",{},state["token"])
-            return state, {"owner":info["owner"]}
+            try:
+                info=remote.post("tools/identity",{},state["token"])
+            except ServiceError as exc:
+                if exc.status != 401:
+                    raise
+                # A new grant always goes through the owner's approval again.
+                state={"base":remote.base}
+            else:
+                return state, {"owner":info["owner"]}
         if "secret" not in state:
             result=remote.post("account/begin",{"name":name})
             state.update({k:result[k] for k in ("secret","url","code")})
             save(path,state)
         try:
             result=remote.post("account/poll",{"secret":state["secret"]})
-        except ValueError as exc:
-            if str(exc).startswith(("HTTP 403","HTTP 410")):
+        except ServiceError as exc:
+            if exc.status in (403,410):
                 path.unlink()
             raise
         if result["status"]=="waiting":
@@ -115,17 +143,19 @@ def main():
     mode.add_argument("--connect",action="store_true")
     mode.add_argument("--stdio",action="store_true")
     mode.add_argument("--forget",action="store_true")
-    mode.add_argument("--call",choices=["invite","cancel_invite","preview_invite","accept_invite","contacts","send","inbox","reply","disconnect","claim_connection","identity"])
+    mode.add_argument("--call",choices=["invite","cancel_invite","preview_invite","accept_invite","contacts","send","check_reply","inbox","reply","disconnect","claim_connection","identity"])
     parser.add_argument("--wait",action="store_true",help="显示核对链接后等待本人批准，自动继续")
     parser.add_argument("--join",action="store_true",help="通过标准输入读取邀请，授权后查看邀请人")
     parser.add_argument("--invite",action="store_true",help="连接成功后生成邀请")
     args=parser.parse_args()
     if args.join and (not args.connect or args.invite):
         parser.error("--join 需要单独与 --connect 使用")
-    invitation=sys.stdin.readline(1024).strip() if args.join else ""
-    if args.join and not invitation:
-        parser.error("请在标准输入中提供朋友的邀请")
     remote=Remote(args.base)
+    if args.join:
+        text = input() if sys.stdin.isatty() else sys.stdin.read(8193)
+        if len(text)>8192:
+            parser.error("邀请内容过长，请使用朋友发来的完整邀请或链接")
+        invitation = invitation_code(text, remote.base)
     home=platform.ensure_private_dir(args.state_dir)
     path=home/"connection.json"
     if args.forget:
@@ -153,7 +183,7 @@ def main():
             info["invitation"]=remote.post("tools/invite",{},state["token"])
         if args.join and "token" in state:
             info["preview"]=remote.post("tools/preview_invite",{"code":invitation},state["token"])
-            info["next"]="请本人核对邀请人，确认后再接受。"
+            info["next"]=info["preview"].get("confirmation_text", "请核对邀请人和发邀助手。")+" 请本人确认后再接受。"
         print(json.dumps(info,ensure_ascii=False))
         return
     state=read_state(path,remote.base)

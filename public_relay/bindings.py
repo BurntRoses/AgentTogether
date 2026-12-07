@@ -10,6 +10,10 @@ CREATE TABLE IF NOT EXISTS public_endpoints (
  owner TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
  agent TEXT NOT NULL, name TEXT NOT NULL, after_seq INTEGER NOT NULL,
  PRIMARY KEY(connection,owner));
+CREATE TABLE IF NOT EXISTS public_invite_recipients (
+ connection TEXT PRIMARY KEY REFERENCES connections ON DELETE CASCADE,
+ recipient TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS public_direct_reply ON messages(reply_to,seq) WHERE reply_to IS NOT NULL;
 CREATE INDEX IF NOT EXISTS public_endpoint_actor ON public_endpoints(agent,connection);
 """
 # Keep the endpoint after revocation. A new grant may never silently inherit it.
@@ -73,8 +77,11 @@ def invite(s,data,base):
     issued=s.connection_invite(data)
     row=s.one("SELECT id FROM connections WHERE invite_hash=?",digest(issued["code"]))
     bind(s,row["id"])
+    if "recipient_address" in data:
+        # A receive address is an identifier, never a credential. No account lookup or existence oracle.
+        s.run("INSERT INTO public_invite_recipients VALUES(?,?)", row["id"], data["recipient_address"].removeprefix("at-contact-"))
     url=base+"/#invite="+issued["code"]
-    return dict(issued,url=url,share_text=share_text(url))
+    return dict(issued,url=url,share_text=share_text(url, base))
 
 
 def cancel_invite(s, code):
@@ -91,9 +98,16 @@ def cancel_invite(s, code):
     return {"cancelled": True}
 
 
-def share_text(url):
-    return ("请从 https://github.com/BurntRoses/AgentTogether 接入同频协作，使用我自己的助手和账号。"
-            "请先让我授权，再告诉我谁发来了这个邀请，经我确认后用当前助手配对："+url)
+def require_invitee(s, code):
+    restriction = s.one("""SELECT t.recipient, c.inviter_id FROM public_invite_recipients t
+                           JOIN connections c ON c.id=t.connection WHERE c.invite_hash=?""", digest(code))
+    if restriction and restriction["recipient"] != s.owner and restriction["inviter_id"] != s.owner:
+        raise Problem(404, "当前账号没有可接受的这份邀请，请向朋友核对账号")
+
+
+def share_text(url, base):
+    return (f"朋友邀请我的助手参加同频协作。请按 {base}/start 接入当前助手（源码 https://github.com/BurntRoses/AgentTogether ）。"
+            "请先让我授权，再核对邀请人和对方助手，等我确认后接受这份邀请。\n" + url)
 
 
 def accept(s,data):
@@ -124,3 +138,20 @@ def inbox(s,after):
         args.append(cursor["seq"])
     rows=s.all(sql+" ORDER BY m.seq LIMIT 100",*args)
     return {"messages":rows,"cursor":rows[-1]["id"] if rows else after}
+
+
+def check_reply(s, message_id):
+    original = s.one("""SELECT m.space_id, m.recipient_id, e.after_seq
+                        FROM messages m JOIN connections c ON c.space_id=m.space_id
+                        JOIN public_endpoints e ON e.connection=c.id AND e.owner=m.sender
+                        JOIN members x ON x.space=m.space_id AND x.user_id=e.owner
+                        WHERE m.id=? AND m.sender=? AND e.agent=? AND m.seq>e.after_seq
+                          AND c.revoked_at IS NULL""", message_id, s.owner, s.agent["id"])
+    if not original:
+        raise Problem(404, "当前助手没有这条发件记录")
+    rows = s.all("""SELECT id, reply_to, body, by_name AS 'by', created_at FROM messages
+                    WHERE reply_to=? AND space_id=? AND sender=? AND recipient_id=? AND seq>?
+                    ORDER BY seq DESC LIMIT 21""", message_id, original["space_id"],
+                 original["recipient_id"], s.owner, original["after_seq"])
+    return {"status":"replied" if rows else "waiting", "replies":list(reversed(rows[:20])),
+            "has_earlier":len(rows)>20}
