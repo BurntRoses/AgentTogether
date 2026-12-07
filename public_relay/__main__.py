@@ -11,7 +11,7 @@ import time
 from urllib.parse import urlsplit
 
 from storage import Problem, Service, connect, init_db
-from . import accounts, protocol, oauth
+from . import accounts, protocol, oauth, bindings
 
 FILES={"":("panel.html","text/html; charset=utf-8"), "panel.js":("panel.js","text/javascript; charset=utf-8"),
        "panel.css":("panel.css","text/css; charset=utf-8")}
@@ -96,8 +96,8 @@ class Handler(BaseHTTPRequestHandler):
             self.server.limits.check((ip,"requests"),360)
             if path.startswith("account/"):
                 action=path[8:]
-                if action in ("begin","register","login"):
-                    self.server.limits.check((ip,action),{"begin":32,"register":10,"login":20}[action])
+                if action in ("begin","register","login","approve"):
+                    self.server.limits.check((ip,action),{"begin":32,"register":10,"login":20,"approve":20}[action])
             try:
                 raw=self.rfile.read(int(count)).decode("utf-8")
                 data={} if path=="token" else json.loads(raw)
@@ -137,6 +137,10 @@ class Handler(BaseHTTPRequestHandler):
                         value=protocol.dispatch(s,path[6:],data,base,scopes)
                 else:
                     raise Problem(404,"入口不存在")
+                # Reaching device poll or minting a grant is not evidence of a tool call.
+                if (path.startswith("tools/") or (path=="mcp" and data.get("method")=="tools/call"
+                            and isinstance(value,dict) and "result" in value and not value["result"].get("isError"))):
+                    s.run("INSERT OR IGNORE INTO public_agent_activity VALUES(?,?)",s.agent["id"],time.time())
             self.respond(status,value)
         except Problem as exc:
             self.respond(exc.status,{"error":str(exc)})
@@ -151,7 +155,7 @@ class Handler(BaseHTTPRequestHandler):
 def serve(db,port,base):
     init_db(db)
     with closing(connect(db)) as con:
-        con.executescript(accounts.SCHEMA+oauth.SCHEMA)
+        con.executescript(accounts.SCHEMA+oauth.SCHEMA+bindings.SCHEMA)
     server=ThreadingHTTPServer(("127.0.0.1",port),Handler)
     server.db=db
     server.base=(base or f"http://127.0.0.1:{server.server_port}/connect").rstrip("/")

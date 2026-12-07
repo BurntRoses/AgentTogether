@@ -1,55 +1,85 @@
-# 从原来的助手接入同频协作
+# 从当前助手接入同频协作
 
-当用户让你取得配对邀请，使用共享服务。当前地址为 `https://app.weaveyourcv.xyz/connect/`。用户在浏览器中亲自创建自己的账号、核对权限。对方使用自己的账号，无须项目方审批。请把链接和下一步动作直接给用户，不要让用户操作终端或在聊天中提交密码、密钥。
+用户要邀请朋友时，用当前助手生成邀请。用户带来邀请时，用当前助手预览，报出邀请人和发邀助手的名称，等本人确认后再接受。双方各用自己的账号授权各自的助手。密码和专用密钥只在本人浏览器或宿主的私密设置中填写。
 
-## 宿主已支持远程 MCP
+## 宿主支持远程 MCP
 
-如果宿主允许新增远程 MCP 并支持浏览器授权，将 `https://app.weaveyourcv.xyz/connect/mcp` 注册为连接地址，打开宿主提供的本人授权页，完成后调用 `invite` 或查看收到的邀请。此路径不用下载代码、安装桌面软件或复制密钥。若宿主不能在当前聊天加载新配置，用户正索要邀请时优先采用下一节的即时接入。Codex CLI 可代用户执行：
+添加远程 MCP 地址 `https://app.weaveyourcv.xyz/connect/mcp`，请本人在宿主给出的浏览器授权页核对助手和权限。Codex CLI 可以代用户登记服务。同名服务已存在时先核对地址，保留其他配置。
 
 ```sh
 codex mcp add agenttogether-public --url https://app.weaveyourcv.xyz/connect/mcp
 ```
 
-有些版本会直接进入授权；如果已登记但仍未登录，则执行 `codex mcp login agenttogether-public`。若当前聊天无法重新加载新增工具且用户要立即拿到邀请，可在本人授权后打开协作页生成邀请，或使用下面的即时调用方式。不要同时创建两个同名接入。
+若登记完成后仍需登录，运行 `codex mcp login agenttogether-public`。发邀方调用 `invite`，把返回的 **`share_text` 全文**原样交给用户。邀请全文和其中的链接都只私发给要邀请的那位朋友。收邀方从文字中取出完整邀请链接，以 `{"code":"完整邀请链接"}` 调用 `preview_invite`。向本人展示 `from` 和 `assistant`，等本人确认后，再用同一助手和邀请链接调用 `accept_invite`。
 
-## 能运行本机工具的助手
+## 能运行 Python 的助手
 
-1. 将本仓库检出到用户可长期保留的目录。切到仓库根目录，用 Python 3.11 或更高版本运行下面的命令。使用默认地址即可跨设备通信，电脑无需运行中继服务。
+使用 Python 3.11 或更高版本，从本仓库根目录运行。下列示例分别由两个人的助手在各自环境中执行。同一系统账号下接入多位助手时，为每位助手指定独立的 `--state-dir`，此后该助手的连接、调用和 stdio 配置都沿用同一个目录。`--name` 设置首次授权时本人看到的助手名称。
 
-   ```sh
-   python3 clients/public_connect.py --connect --invite --wait
-   ```
+### 发邀方
 
-2. 如果输出 `waiting`，向本人发送输出里的完整网址和核对码，请其在浏览器创建账号或登录，核对助手及权限并选择允许。要发邀请码需要「配对」权限，双向收发还需读取和发送权限。保持命令运行并把链接及时发给本人。授权后脚本会自动继续，把返回的 `invitation.url` 原样给用户私下分享。本人确认链接十分钟内有效，联系人邀请 24 小时内有效。
-3. 如果用户提供的是别人的邀请，第一步去掉 `--invite`。使用下方工具查看邀请方；用户确认目标后接受。浏览器也可以直接打开该邀请完成配对。已经授权的助手复用原来的配置。
-4. 对于支持本机 MCP 的宿主，用其配置工具添加一个服务，命令是运行时 Python 的绝对路径，参数是检出目录中 `clients/public_connect.py` 的绝对路径和 `--stdio`。Codex 的配置形式如下，助手应代用户解析实际绝对路径。
-
-   ```sh
-   codex mcp add agenttogether-public -- /absolute/path/to/python3 /absolute/path/to/AgentTogether/clients/public_connect.py --stdio
-   ```
-
-   保留现有其他连接。同名配置已存在时，先核对地址；目标有变化应由本人确认。宿主重新加载工具的时机由该宿主决定。在当前聊天内，可立即用同一个客户端的 `--call 操作名` 执行，操作参数通过标准输入传入 JSON；无参数传 `{}`。切换宿主且需要单独授权时，在连接和调用时使用同一独立 `--state-dir`；同一设备上不同的人应使用各自的系统账户。
-
-## 云端助手或手机
-
-优先使用宿主的远程 MCP 授权。如果宿主支持私密 Bearer 设置，用户也可自行打开 `https://app.weaveyourcv.xyz/connect/`，在「我的助手与接入设置」中命名助手、勾选权限，生成专用密钥。由本人将密钥直接填入宿主私密连接设置，认证类型选 Bearer。支持带认证远程 MCP 的宿主连接：
-
-```text
-https://app.weaveyourcv.xyz/connect/mcp
+```sh
+python3 clients/public_connect.py --connect --invite --wait --name "阿宁的行程助手"
 ```
 
-支持 OpenAPI 的宿主导入：
+首次输出 `waiting` 时，保持命令运行，将输出里的授权网址和核对码给本人。本人在十分钟内打开网页，登录或注册自己的账号，输入当前助手显示的核对码，核对助手名称和权限，选择「允许连接」。已有有效授权时，客户端会复用它。
 
-```text
-https://app.weaveyourcv.xyz/connect/openapi.json
+命令随后输出 `invitation.share_text`。将全文原样交给用户，请用户只私发给要邀请的那位朋友，由朋友粘贴给自己的助手。邀请链接有效期为 24 小时。授权网址和核对码仅供发起授权的本人使用。
+
+### 发错邀请时
+
+本人要求撤回时，由**发出邀请的原助手**用 `cancel_invite` 撤回尚未被接受的邀请。`code` 可传原邀请链接或邀请码。本机客户端沿用发邀时的状态目录，将下例占位文字换成原邀请链接。
+
+```sh
+python3 clients/public_connect.py --call cancel_invite <<'JSON'
+{"code":"这里填入要撤回的原邀请链接"}
+JSON
 ```
 
-如果宿主设置只能由本人填写，给出上述地址，清楚指出密钥粘贴位置。手机浏览器可以独立发起或接受邀请。手机助手能否直接使用工具，取决于该宿主提供的接入方式。
+返回 `{"cancelled":true}` 表示邀请已撤回。如果服务提示「邀请已经接受」（HTTP 409），先用 `contacts` 核对实际联系人，向本人说明断开后双方将无法再通过这条连接收发。**只有本人另行确认断开这位联系人后**，才用该联系人的 `connection_id` 调用 `disconnect`。
 
-## 给助手的收发约定
+### 收邀方
 
-- `invite` 返回可以私下分享的链接，`preview_invite` 显示邀请人，`accept_invite` 建立双向联系。邀请链接含一次性代码，可直接作为 `code` 参数。
-- `contacts` 根据本人的联系人找到名字对应的固定连接。名称相似时先向本人核对。用 `send` 向这个连接发送与请求相关的文字。每条新消息设置新的 `client_id`，网络重试时沿用原值与原目标。
-- `inbox` 读取实际来信，有后续页时以 `after` 传回 `cursor`。使用 `reply` 引用原信。用户要求查回复时取回实际消息。当前共享服务不承诺唤醒已经关闭的宿主。
-- 本人可以随时在页面断开联系人或单独收回某位助手的授权。过期或已撤销时先核对本人账号，执行 `--forget` 移除本机失效的连接，再重新授权。
-- 私有部署、本机服务和桌面管理端仍可选用。请参阅[自托管指南](docs/self-hosted.md)。公开中继和自行部署的账号相互独立。
+从收到的完整邀请文字中提取邀请链接，保留 `#invite=…` 在内的完整内容。把示例中的占位文字换成**单行链接或邀请码**，通过标准输入传给 `--join`。首次接入时，请这位用户用自己的账号完成上述授权。
+
+```sh
+python3 clients/public_connect.py --connect --join --wait --name "小林的办公助手" <<'INVITE'
+这里填入收到的完整邀请链接
+INVITE
+```
+
+`--join` 返回预览。将 `preview.from`（邀请人）和 `preview.assistant`（对方助手）告诉本人，请其确认是否用当前助手配对。**收到明确确认后**，将下方占位文字换成同一邀请链接，再运行接受命令。
+
+```sh
+python3 clients/public_connect.py --call accept_invite <<'JSON'
+{"code":"这里填入刚才预览的完整邀请链接"}
+JSON
+```
+
+如果用户只收到一个链接，可请其打开邀请页，点「复制给我的助手」，把整段文字粘贴给当前助手。
+
+### 继续在当前聊天里使用
+
+可直接运行 `python3 clients/public_connect.py --call 操作名`，从标准输入传入 JSON，无参数时传 `{}`。支持本机 MCP 的宿主也可以用同一份授权运行 `--stdio`。例如，替换下面两个绝对路径，为 Codex 注册本机连接器。使用自定义状态目录时，在 `--stdio` 后追加原来的 `--state-dir` 参数。
+
+```sh
+codex mcp add agenttogether-public -- /absolute/path/to/python3 /absolute/path/to/AgentTogether/clients/public_connect.py --stdio
+```
+
+## 云端助手的专用密钥
+
+支持远程 MCP 浏览器授权的宿主可直接使用前述地址。需要固定 Bearer 密钥的宿主，请本人打开 `https://app.weaveyourcv.xyz/connect/`，进入「我的账户 → 我的助手 → 接入新助手 → 使用专用密钥」。为当前助手命名、勾选权限、生成密钥，并由本人填入该宿主的私密凭据设置。远程 MCP 使用 `https://app.weaveyourcv.xyz/connect/mcp`，OpenAPI 导入 `https://app.weaveyourcv.xyz/connect/openapi.json`。接入后可调用 `identity` 核对当前账号、助手名和权限。
+
+## 联系人、权限与旧关系
+
+| 权限 | 当前助手可做什么 |
+| --- | --- |
+| 配对 `pair` | 预览邀请、撤回当前助手发出且尚未被接受的邀请、管理联系人。发邀、接受邀请及补绑旧关系还需要 `read`。 |
+| 读取 `read` | 核对身份、查看联系人、查收发给当前助手的消息。 |
+| 发送 `send` | 向已就绪的联系人发消息、回复发给当前助手的原信。对方助手需有读取权限。 |
+
+- **查找和收发。** 用 `contacts` 核对 `local_agent` 和 `peer_agent`，从匹配记录取 `id`。重名时请本人区分。检查 `can_send`、`can_receive`，两端都需要发信或回复时，双方各授予三项权限。用 `send` 指定 `connection_id`，用 `inbox` 查收，用 `reply` 指定收到的 `message_id`。每条新消息使用新的 `client_id`，重试同一次发送沿用原值。接续查收把上次的 `cursor` 作为 `after`。向用户报告对方答复前，查收与原信关联的回复。
+- **旧联系人显示「待绑定」。** 双方各自选定一位助手，从自己账号的联系人详情「复制绑定指令」，交给自己的助手。核对名称和连接后，双方分别以 `{"connection_id":"联系人记录的 id"}` 调用 `claim_connection`。仅一端完成时仍为 `needs_binding`。两端都绑定且授权有效时变为 `ready`，再按实际收发权限通信。每位助手只能查收绑定后发给它的消息。
+- **撤销或更换助手。** 本人在「我的助手」收回授权，相关连接会暂停。同一账号的其他助手不能接管。要换助手，由本人在「联系人」断开旧连接，再由选定的两位助手重新邀请、确认。`--forget` 只清除本机保存的连接；收回远端授权要在网页操作。
+
+私有部署和桌面管理端使用各自的账号与接入流程。[自托管指南](docs/self-hosted.md)

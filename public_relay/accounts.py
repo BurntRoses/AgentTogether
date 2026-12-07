@@ -13,6 +13,8 @@ CREATE TABLE IF NOT EXISTS public_agents (
 CREATE TABLE IF NOT EXISTS public_pairing (
  code_hash TEXT PRIMARY KEY, secret_hash TEXT NOT NULL UNIQUE, name TEXT NOT NULL, expires REAL NOT NULL,
  status TEXT NOT NULL, agent TEXT, owner TEXT REFERENCES users ON DELETE CASCADE, scopes TEXT);
+CREATE TABLE IF NOT EXISTS public_device_proof (
+ request TEXT PRIMARY KEY REFERENCES public_pairing(code_hash) ON DELETE CASCADE, proof TEXT NOT NULL);
 """
 
 
@@ -53,11 +55,13 @@ def account(s, action, data, token, base):
     if action=="begin":
         name=field(data,"name",60)
         secret=secrets.token_urlsafe(40)
+        request=secrets.token_urlsafe(32)
         code=secrets.token_hex(5).upper()
         s.run("DELETE FROM public_pairing WHERE expires<=?",time.time())
         s.run("INSERT INTO public_pairing VALUES(?,?,?,?,'waiting',NULL,NULL,NULL)",
-              digest(code),digest(secret),name,time.time()+600)
-        return {"secret":secret,"code":code,"url":base+"/#device="+code,"expires_in":600}
+              digest(request),digest(secret),name,time.time()+600)
+        s.run("INSERT INTO public_device_proof VALUES(?,?)",digest(request),digest(code))
+        return {"secret":secret,"code":code,"url":base+"/#device="+request,"expires_in":600}
     if action=="poll":
         secret=field(data,"secret",120)
         record=s.one("SELECT * FROM public_pairing WHERE secret_hash=? AND expires>?",digest(secret),time.time())
@@ -80,7 +84,7 @@ def account(s, action, data, token, base):
         s.run("DELETE FROM sessions WHERE hash=?",digest(token))
         return {"ok":True}
     if action=="agents":
-        return {"agents":s.all("SELECT id,name,scopes,expires FROM public_agents WHERE owner=? AND expires>? ORDER BY rowid DESC",s.owner,time.time())}
+        return {"agents":s.all("SELECT a.id,a.name,a.scopes,a.expires,t.first_seen FROM public_agents a LEFT JOIN public_agent_activity t ON t.agent=a.id WHERE a.owner=? AND a.expires>? ORDER BY a.rowid DESC",s.owner,time.time())}
     if action=="create_key":
         key="at_public_"+secrets.token_urlsafe(40)
         ident=grant(s,field(data,"name",60),data.get("scopes"),digest(key))
@@ -91,12 +95,19 @@ def account(s, action, data, token, base):
             raise Problem(404,"未找到此助手")
         return {"ok":True}
     if action in ("device_info","approve","deny"):
-        key=digest(field(data,"code",30).upper())
+        key=digest(field(data,"code",100))
         row=s.one("SELECT * FROM public_pairing WHERE code_hash=? AND expires>? AND status='waiting'",key,time.time())
         if not row:
             raise Problem(410,"连接申请已处理或过期")
+        proof=s.one("SELECT proof FROM public_device_proof WHERE request=?",key)
+        if not proof:
+            raise Problem(410,"请回到助手重新开始授权")
         if action=="device_info":
-            return {"name":row["name"]}
+            return {"name":row["name"],"requires_code":True}
+        if action=="approve":
+            entered=field(data,"verify_code",16).upper()
+            if not secrets.compare_digest(proof["proof"],digest(entered)):
+                raise Problem(403,"核对码不正确，请查看自己助手刚刚显示的码")
         scopes=permissions(data.get("scopes")) if action=="approve" else []
         s.run("UPDATE public_pairing SET status=?,owner=?,scopes=? WHERE code_hash=?",
               "approved" if action=="approve" else "denied",s.owner," ".join(scopes),key)

@@ -58,8 +58,8 @@ class Journey(unittest.TestCase):
             self.assertFalse(self.post("tools/inbox",key=token)["messages"])
             with self.assertRaisesRegex(ValueError,"404"):
                 self.post("tools/send",req,token)
-        inv=self.post("owner/invite",key=self.b)
-        self.assertNotEqual(self.post("owner/accept_invite",{"code":inv["code"]},self.a)["id"],cid)
+        inv=self.post("tools/invite",key=self.bk)
+        self.assertNotEqual(self.post("tools/accept_invite",{"code":inv["code"]},self.ak)["id"],cid)
 
     def test_isolation_and_scopes(self):
         cid=self.link()
@@ -83,15 +83,114 @@ class Journey(unittest.TestCase):
         self.assertEqual(info["status"],"waiting")
         with self.assertRaisesRegex(ValueError,"401"):
             self.post("account/approve",{"code":info["code"],"scopes":["read"]},self.ak)
-        self.post("account/approve",{"code":info["code"],"scopes":["read"]},self.a)
+        self.post("account/approve",{"code":info["url"].split("=")[1],"verify_code":info["code"],"scopes":["read"]},self.a)
         state,result=connect_user(self.remote,home,"local helper")
         self.assertEqual(result["owner"],"Alice")
         self.assertEqual(self.post("tools/identity",key=state["token"])["permissions"],["read"])
         self.assertEqual(connect_user(self.remote,home,"local helper")[0],state)
 
+    def test_no_account_only_or_other_assistant_delivery(self):
+        inv=self.post("tools/invite",key=self.ak)
+        self.assertIn(inv["url"],inv["share_text"])
+        for path,data in (("owner/invite",{}),("owner/accept_invite",{"code":inv["code"]})):
+            with self.assertRaisesRegex(ValueError,"403"):
+                self.post(path,data,self.b)
+        self.assertEqual(self.post("owner/contacts",key=self.b)["connections"],[])
+        cid=self.post("tools/accept_invite",{"code":inv["code"]},self.bk)["id"]
+        another=self.post("account/create_key",{"name":"Other","scopes":["pair","read","send"]},self.b)["token"]
+        req={"connection_id":cid,"body":"For B only","client_id":"separate"}
+        m=self.post("tools/send",req,self.ak)
+        self.assertFalse(self.post("tools/inbox",key=another)["messages"])
+        self.assertFalse(self.post("tools/contacts",key=another)["connections"])
+        for op,args in (("send",req),("disconnect",{"connection_id":cid}),("claim_connection",{"connection_id":cid}),
+                        ("reply",{"message_id":m["id"],"body":"No","client_id":"x"}),("inbox",{"after":m["id"]}),
+                        ("accept_invite",{"code":inv["code"]})):
+            with self.assertRaisesRegex(ValueError,"40[34]"):
+                self.post("tools/"+op,args,another)
+        agents=self.post("account/agents",key=self.b)["agents"]
+        bound=next(a for a in agents if a["name"]=="assistant Beryl")
+        self.post("account/revoke_key",{"id":bound["id"]},self.b)
+        contact=self.post("tools/contacts",key=self.ak)["connections"][0]
+        self.assertEqual((contact["state"],contact["can_send"]),("paused",False))
+        with self.assertRaisesRegex(ValueError,"409"):
+            self.post("tools/send",req,self.ak)
+
+    def test_device_url_and_unused_key_do_not_prove_possession(self):
+        self.assertIsNone(self.post("account/agents",key=self.a)["agents"][0]["first_seen"])
+        dev=self.post("account/begin",{"name":"my device"});request=dev["url"].split("=")[1]
+        self.assertNotIn(dev["code"],dev["url"])
+        for proof in ("wrong",request[:10]):
+            with self.assertRaisesRegex(ValueError,"403"):
+                self.post("account/approve",{"code":request,"verify_code":proof,"scopes":["read"]},self.a)
+        self.assertEqual(self.post("account/poll",{"secret":dev["secret"]})["status"],"waiting")
+        self.post("account/approve",{"code":request,"verify_code":dev["code"],"scopes":["read"]},self.a)
+        tok=self.post("account/poll",{"secret":dev["secret"]})["token"]
+        self.assertIsNone(self.post("account/agents",key=self.a)["agents"][0]["first_seen"])
+        self.post("tools/identity",key=tok)
+        self.assertTrue(self.post("account/agents",key=self.a)["agents"][0]["first_seen"])
+
+    def test_legacy_contacts_require_each_side_and_exclude_prior_mail(self):
+        from storage import connect,Service
+        from contextlib import closing
+        with closing(connect(self.server.db)) as db,db:
+            db.execute("BEGIN IMMEDIATE")
+            left=Service(db);right=Service(db)
+            left.authenticate(None,self.a);right.authenticate(None,self.b)
+            code=left.connection_invite({})["code"]
+            row=right.accept_connection({"code":code})
+            old=left.send_connection({"alias":"Beryl","body":"earlier","client_id":"past"})
+        cid=row["id"]
+        self.assertEqual(self.post("tools/contacts",key=self.ak)["connections"][0]["state"],"needs_binding")
+        self.post("tools/claim_connection",{"connection_id":cid},self.ak)
+        with self.assertRaisesRegex(ValueError,"409"):
+            self.post("tools/send",{"connection_id":cid,"body":"wait","client_id":"wait"},self.ak)
+        self.assertEqual(self.post("tools/claim_connection",{"connection_id":cid},self.bk)["state"],"ready")
+        self.assertFalse(self.post("tools/inbox",key=self.bk)["messages"])
+        with self.assertRaisesRegex(ValueError,"403"):
+            self.post("tools/reply",{"message_id":old["id"],"body":"no","client_id":"x"},self.bk)
+
+    def test_unused_legacy_invite_and_one_way_permissions(self):
+        from contextlib import closing
+        from storage import Service, connect
+        with closing(connect(self.server.db)) as db, db:
+            left = Service(db)
+            left.authenticate(None, self.a)
+            old_invite = left.connection_invite({})["code"]
+        reader = self.post("account/create_key", {"name":"Receive only","scopes":["pair","read"]}, self.b)["token"]
+        self.assertIsNone(self.post("tools/preview_invite", {"code":old_invite}, reader)["assistant"])
+        linked = self.post("tools/accept_invite", {"code":old_invite}, reader)
+        self.assertEqual(linked["state"], "needs_binding")
+        target = {"connection_id":linked["id"]}
+        a_contact = self.post("tools/claim_connection", target, self.ak)
+        self.assertEqual((a_contact["can_send"], a_contact["can_receive"]), (True, False))
+        b_contact = self.post("tools/accept_invite", {"code":old_invite}, reader)
+        self.assertEqual((b_contact["id"], b_contact["can_send"], b_contact["can_receive"]),
+                         (linked["id"], False, True))
+        req = dict(target, body="one way", client_id="one")
+        self.post("tools/send", req, self.ak)
+        self.assertEqual(len(self.post("tools/inbox", key=reader)["messages"]), 1)
+        with self.assertRaisesRegex(ValueError, "403"):
+            self.post("tools/send", req, reader)
+
+    def test_issuer_can_withdraw_an_unused_invite(self):
+        invitation = self.post("tools/invite", key=self.ak)
+        original = {"code":invitation["url"]}
+        other = self.post("account/create_key", {"name":"Second","scopes":["pair","read"]}, self.a)["token"]
+        for key in (other, self.bk):
+            with self.assertRaisesRegex(ValueError, "404"):
+                self.post("tools/cancel_invite", original, key)
+        for attempt in range(2):
+            self.assertTrue(self.post("tools/cancel_invite", original, self.ak)["cancelled"])
+        with self.assertRaisesRegex(ValueError, "404"):
+            self.post("tools/accept_invite", original, self.bk)
+        fresh = {"code":self.post("tools/invite", key=self.ak)["url"]}
+        self.post("tools/accept_invite", fresh, self.bk)
+        with self.assertRaisesRegex(ValueError, "409"):
+            self.post("tools/cancel_invite", fresh, self.ak)
+
     def test_refusal_and_used_invite(self):
         dev=self.post("account/begin",{"name":"denied"})
-        self.post("account/deny",{"code":dev["code"]},self.b)
+        self.post("account/deny",{"code":dev["url"].split("=")[1]},self.b)
         with self.assertRaisesRegex(ValueError,"403"):
             self.post("account/poll",{"secret":dev["secret"]})
         inv=self.post("tools/invite",key=self.ak)

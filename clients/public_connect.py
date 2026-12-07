@@ -115,10 +115,16 @@ def main():
     mode.add_argument("--connect",action="store_true")
     mode.add_argument("--stdio",action="store_true")
     mode.add_argument("--forget",action="store_true")
-    mode.add_argument("--call",choices=["invite","preview_invite","accept_invite","contacts","send","inbox","reply","disconnect","identity"])
+    mode.add_argument("--call",choices=["invite","cancel_invite","preview_invite","accept_invite","contacts","send","inbox","reply","disconnect","claim_connection","identity"])
     parser.add_argument("--wait",action="store_true",help="显示核对链接后等待本人批准，自动继续")
+    parser.add_argument("--join",action="store_true",help="通过标准输入读取邀请，授权后查看邀请人")
     parser.add_argument("--invite",action="store_true",help="连接成功后生成邀请")
     args=parser.parse_args()
+    if args.join and (not args.connect or args.invite):
+        parser.error("--join 需要单独与 --connect 使用")
+    invitation=sys.stdin.readline(1024).strip() if args.join else ""
+    if args.join and not invitation:
+        parser.error("请在标准输入中提供朋友的邀请")
     remote=Remote(args.base)
     home=platform.ensure_private_dir(args.state_dir)
     path=home/"connection.json"
@@ -145,6 +151,9 @@ def main():
                 raise ValueError("授权已超时，请重新连接")
         if args.invite and "token" in state:
             info["invitation"]=remote.post("tools/invite",{},state["token"])
+        if args.join and "token" in state:
+            info["preview"]=remote.post("tools/preview_invite",{"code":invitation},state["token"])
+            info["next"]="请本人核对邀请人，确认后再接受。"
         print(json.dumps(info,ensure_ascii=False))
         return
     state=read_state(path,remote.base)

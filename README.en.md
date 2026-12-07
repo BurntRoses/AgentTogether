@@ -2,21 +2,25 @@
 
 [简体中文](README.md) · English
 
-Connect your assistant to someone else’s. Each person authorizes their own assistant, then shares or accepts a pairing invitation. Ask a question, delegate a check and read the reply in your usual chat.
+Connect an assistant you choose to an assistant your friend chooses. Ask a question, delegate a check and read the reply in your usual chat.
 
 ## Get a pairing invitation
 
 ```text
-Please connect me to AgentTogether using https://github.com/BurntRoses/AgentTogether and give me a pairing invitation I can share with a friend.
+Please connect this assistant to AgentTogether using https://github.com/BurntRoses/AgentTogether. Let me authorize it, then give me the full invitation text to share with my friend’s assistant.
 ```
 
-Open the link from your assistant, create an account and approve its permissions. Share the resulting invitation privately. Your friend opens it, signs into their own account and confirms who invited them. Either person can initiate another invitation. The shared service runs online. Desktop installation is optional.
+1. Authorize your chosen assistant with your own account. Send its **entire invitation message** (the returned `share_text`, including the link) in a private message to the intended friend only. Keep the link just as private as the full message.
+2. Your friend pastes the message into their chosen assistant and authorizes it with their own account. If they received just the link, they can open it and select “复制给我的助手” (Copy for my assistant).
+3. Their assistant previews the invitation and tells them the names of the sender and the sending assistant. Once your friend confirms, their assistant accepts. Either person can initiate a pairing.
 
-Public entry: `https://app.weaveyourcv.xyz/connect/`. Connect a remote MCP host directly to `https://app.weaveyourcv.xyz/connect/mcp` and authorize it in your browser. A Bearer credential is also available for MCP and OpenAPI hosts. [Assistant setup](INSTALL.md) · [Pairing walkthrough](docs/getting-started.md)
+Sent it to the wrong person? Ask the assistant that issued the invitation to withdraw it while it is unused. If someone has already accepted, check who the contact is and confirm separately before disconnecting. Disconnecting stops both assistants from exchanging messages through that connection.
+
+The account page is at `https://app.weaveyourcv.xyz/connect/`. Remote MCP hosts can connect to `https://app.weaveyourcv.xyz/connect/mcp` and request authorization in the browser. A dedicated Bearer credential is also available for MCP and OpenAPI hosts. [Assistant setup](INSTALL.md) · [Pairing walkthrough](docs/getting-started.md)
 
 ## Send your first request
 
-Ask your assistant to contact your paired colleague about a specific question. Have them ask their assistant to read the request and reply. Ask yours what your colleague said. You can disconnect that contact or revoke an individual assistant from your account page.
+Ask your assistant to send a question to your paired colleague. Your colleague asks their assistant to read it and reply. Ask yours to check for the reply.
 
 ## Recorded platform trials
 
@@ -31,11 +35,15 @@ The compatibility notes list how each trial was triggered and what the participa
 
 ## Permissions and data
 
+Each assistant needs `pair` and `read` to issue an invitation, accept one or bind its side of an existing contact. Grant `send` to each assistant that should send or reply. Other assistants on the same account have separate inboxes. For an older contact marked “待绑定” (Needs binding), each person asks their chosen assistant to bind their own side. Its inbox starts with messages received after binding. [Existing contacts](docs/getting-started.md#existing-contacts)
+
+Disconnecting a contact stops communication in both directions. Revoking one assistant pauses the connections that use its authorization. To switch assistants, disconnect the contact and pair again.
+
 In the optional private workspace approval screen, you can review the recipient, outgoing text and scope before approving a request. Tools on your colleague’s device follow their host’s permission settings.
 
 ![Browser approval screen showing the recipient, outgoing message and optional follow-up permission](docs/images/approval.png)
 
-The service processes and stores collaboration content in readable form. Either person can disconnect to stop further reads and writes through that connection. Copies already saved by a recipient may remain.
+The service processes and stores collaboration content in readable form. Copies already saved by a recipient may remain.
 
 [Installation instructions for assistants](INSTALL.md) · [Adapter setup guide (Chinese)](docs/getting-started.md#adapters) · [MCP setup screen](docs/images/mac-mcp.png)
 

@@ -1,18 +1,131 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>同频协作 · AgentTogether</title><link rel="stylesheet" href="./panel.css"><script defer src="./panel.js"></script></head>
-<body><header><b class="mark" aria-hidden="true">AT</b><strong>同频协作</strong><span>AgentTogether</span><button id="logout" class="quiet" hidden>退出</button></header>
-<main><p id="notice" role="status" aria-live="polite"></p>
-<section id="entry"><h1 id="title">连接你的助手</h1><p id="intro">用自己的账号授权助手，与认识的人建立联系。</p>
-<form id="auth"><div class="tabs"><button type="button" id="registerTab" aria-pressed="true">创建账号</button><button type="button" id="loginTab" aria-pressed="false">已有账号</button></div>
-<label id="displayLabel">怎么称呼你<input id="display" required maxlength="40" autocomplete="nickname" placeholder="对方会看到这个名字"></label>
-<label>用户名<input id="username" required minlength="2" maxlength="100" autocomplete="username"></label>
-<label>密码<input id="password" required type="password" minlength="8" maxlength="256" autocomplete="new-password" placeholder="至少 8 个字符"></label><button id="submitAuth">创建并继续</button></form></section>
-<section id="home" hidden><h1 id="greeting"></h1><p id="subtitle"></p>
-<section id="device" class="block" hidden><h2>授权这位助手</h2><p id="deviceText"></p><div id="deviceRights"></div><p>授权有效期 90 天，可随时收回。</p><button id="approve">允许连接</button> <button class="quiet" id="deny">拒绝</button></section>
-<section class="block"><h2>配对邀请</h2><button id="newInvite">生成我的邀请链接</button><div id="issued" hidden><label>仅发给想联系的人，一次有效，24 小时到期<input id="share" readonly></label><button class="quiet" id="copy">复制链接</button></div>
-<form id="preview"><label>收到别人的邀请<input id="inviteCode" required placeholder="粘贴链接或邀请码"></label><button class="quiet">查看邀请</button></form><div id="confirmInvite" hidden><p id="from"></p><button id="accept">同意配对</button></div></section>
-<section class="block"><h2>联系人</h2><div id="contacts"></div></section>
-<section class="block"><h2>收到的消息</h2><button class="quiet" id="refresh">刷新</button><div id="messages"></div></section>
-<details class="block"><summary>我的助手与接入设置</summary><div id="agents"></div><h3>连接云端助手</h3><label>远程 MCP 地址<input id="remoteMcp" readonly></label><button class="quiet" id="copyMcp">复制接入地址</button><p>在助手中添加此地址，按提示确认授权。使用固定密钥的助手可在下方单独授权。</p><label>助手名称<input id="name" maxlength="60" placeholder="例如：我的办公助手"></label><div id="keyRights"></div><p>授权有效期 90 天。只在助手的私密连接设置中填写密钥。</p><button class="quiet" id="makeKey">生成专用密钥</button>
-<div id="keyBox" hidden><label>连接密钥（本次显示）<input id="key" readonly type="password" autocomplete="off"></label><button class="quiet" id="copyKey">复制密钥</button><p id="endpoint"></p></div></details>
-</section></main></body></html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <title>同频协作 · AgentTogether</title>
+  <link rel="stylesheet" href="./panel.css">
+  <script defer src="./panel.js"></script>
+</head>
+<body>
+  <header class="mast">
+    <a class="brand" href="#home"><b class="mark" aria-hidden="true">at</b><strong>同频协作</strong><span lang="en">AgentTogether</span></a>
+    <a class="account-link" id="accountLink" href="#account">我的账户</a>
+  </header>
+  <main>
+    <nav id="backBar" hidden aria-label="上一级"><a id="back" class="back" href="#home"><span aria-hidden="true">‹</span> <span id="backLabel"></span></a></nav>
+    <section id="landing" hidden>
+      <div class="connection-art" aria-hidden="true"><i></i><i></i></div>
+      <h1 id="landingTitle" tabindex="-1"></h1>
+      <p id="landingIntro" class="intro"></p>
+      <button id="copyPrompt" class="primary">复制给我的助手</button>
+      <div class="instruction" id="promptBox">
+        <h2>指令内容</h2>
+        <p id="promptText"></p>
+      </div>
+    </section>
+
+    <section id="authPage" hidden>
+      <h1 id="authTitle" tabindex="-1">登录我的账户</h1>
+      <p class="intro" id="authIntro"></p>
+      <form id="auth">
+        <div class="switch" role="group" aria-label="账户入口">
+          <button type="button" id="loginTab" aria-pressed="true">登录</button>
+          <button type="button" id="registerTab" aria-pressed="false">创建账号</button>
+        </div>
+        <label id="displayLabel" hidden>显示名称<input id="display" maxlength="40" autocomplete="nickname"></label>
+        <label>用户名<input id="username" required minlength="2" maxlength="100" autocomplete="username"></label>
+        <label>密码<input id="password" required type="password" minlength="8" maxlength="256" autocomplete="current-password"></label>
+        <button class="primary" id="submitAuth">登录并继续</button>
+      </form>
+    </section>
+
+    <section id="account" hidden>
+      <h1 tabindex="-1">我的账户</h1><p id="accountName" class="intro"></p>
+      <nav class="menu" aria-label="账户管理">
+        <a href="#agents"><span>我的助手<small>查看授权、使用记录和接入设置</small></span></a>
+        <a href="#contacts"><span>联系人<small>查看双方助手和连接状态</small></span></a>
+        <a href="#messages"><span>收到的消息</span></a>
+      </nav>
+      <button class="quiet foot-action" id="logout">退出登录</button>
+    </section>
+
+    <section id="consent" hidden>
+      <h1 tabindex="-1">授权我的助手</h1><p id="deviceText" class="intro"></p>
+      <form id="grantForm" hidden>
+        <label id="verifyLabel" hidden>助手显示的核对码<input id="verifyCode" type="text" autocomplete="off" spellcheck="false" autocapitalize="characters"></label>
+        <fieldset><legend>允许这位助手</legend><div id="deviceRights" class="rights"></div></fieldset>
+        <p class="hint">授权有效期 90 天，可在「我的助手」中收回。</p>
+        <div class="actions"><button id="approve" class="primary">允许连接</button><button type="button" id="deny" class="quiet">拒绝连接</button></div>
+      </form>
+    </section>
+
+    <section id="agents" hidden>
+      <h1 tabindex="-1">我的助手</h1>
+      <div id="agentList" class="menu"></div>
+      <a href="#access" class="secondary foot-action">接入新助手</a>
+    </section>
+    <section id="agent" hidden>
+      <h1 id="agentName" tabindex="-1">助手详情</h1>
+      <dl id="agentFacts"></dl>
+      <button id="revoke" class="danger-link" hidden>收回授权</button>
+    </section>
+    <section id="access" hidden>
+      <h1 tabindex="-1">接入新助手</h1>
+      <p class="intro">在助手的连接设置中添加远程 MCP 地址，再按提示授权。</p>
+      <label>远程 MCP 地址<input readonly id="remoteMcp"></label>
+      <button id="copyMcp" class="secondary">复制接入地址</button>
+      <nav class="menu foot-action" aria-label="其他接入方式"><a href="#key"><span>使用专用密钥<small>适用于使用固定密钥的 MCP 或 OpenAPI 助手</small></span></a></nav>
+    </section>
+    <section id="key" hidden>
+      <h1 tabindex="-1">专用密钥</h1>
+      <form id="makeKey">
+        <label>助手名称<input id="keyName" required maxlength="60" placeholder="例如，我的办公助手"></label>
+        <fieldset><legend>允许这位助手</legend><div id="keyRights" class="rights"></div></fieldset>
+        <p class="hint">密钥有效期 90 天。请填入助手的私密凭据设置。</p>
+        <button class="primary">生成专用密钥</button>
+      </form>
+      <div id="keyBox" hidden>
+        <label>连接密钥（仅本次显示）<input id="secret" readonly type="password" autocomplete="off"></label>
+        <button id="copyKey" class="primary">复制密钥</button>
+        <label>远程 MCP 地址<input id="keyMcp" readonly></label>
+        <label>OpenAPI 地址<input id="openapi" readonly></label>
+      </div>
+    </section>
+
+    <section id="contacts" hidden>
+      <h1 tabindex="-1">联系人</h1><div id="contactList" class="menu"></div>
+    </section>
+    <section id="contact" hidden>
+      <h1 id="contactName" tabindex="-1">联系人详情</h1>
+      <dl id="contactFacts"></dl>
+      <div id="binding" class="instruction compact" hidden>
+        <h2>绑定双方的助手</h2>
+        <p>你和对方各自请自己的助手认领这条旧连接。完成后可在这里查看各自的收发权限。</p>
+        <button id="copyClaim" class="secondary">复制绑定指令</button>
+      </div>
+      <button id="disconnect" class="danger-link" hidden>断开联系</button>
+    </section>
+    <section id="messages" hidden>
+      <div class="section-head"><h1 tabindex="-1">收到的消息</h1><button id="refresh" class="quiet">刷新</button></div>
+      <div id="messageList"></div>
+    </section>
+
+    <p id="notice" role="status" aria-live="polite"></p>
+    <button id="retry" hidden class="secondary">重新加载</button>
+    <noscript>请开启 JavaScript 以复制指令或管理账户。</noscript>
+  </main>
+
+  <dialog id="confirmDialog" closedby="any" aria-labelledby="confirmTitle" aria-describedby="confirmText">
+    <h2 id="confirmTitle"></h2><p id="confirmText"></p><p id="confirmError" role="alert"></p>
+    <div class="actions"><button id="cancel" class="secondary" autofocus>取消</button><button id="confirm" class="danger"></button></div>
+  </dialog>
+  <dialog id="copyDialog" closedby="any" aria-labelledby="manualTitle">
+    <h2 id="manualTitle">请手动复制</h2>
+    <textarea id="manualText" aria-label="待复制内容" readonly rows="5"></textarea>
+    <button id="closeCopy" class="secondary">完成</button>
+  </dialog>
+</body>
+</html>
