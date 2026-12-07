@@ -47,7 +47,7 @@ class Journey(unittest.TestCase):
         req={"connection_id":cid,"body":"Which number follows 28?","client_id":"first"}
         sent=self.post("tools/send",req,self.ak)
         self.assertEqual(self.post("tools/send",req,self.ak)["id"],sent["id"])
-        received=self.post("tools/inbox",key=self.bk)["messages"]
+        received=self.post("tools/inbox",{"after":""},self.bk)["messages"]
         self.assertEqual([m["id"] for m in received],[sent["id"]])
         reply=self.post("tools/reply",{"message_id":sent["id"],"body":"29","client_id":"reply"},self.bk)
         result=self.post("tools/inbox",key=self.ak)["messages"]
