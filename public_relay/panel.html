@@ -10,6 +10,16 @@
   <script defer src="./panel.js"></script>
 </head>
 <body>
+  <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="preset-robot" viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="13" rx="4"/><path d="M12 7V3m-2 12h.01m3.99 0h.01M9 17h6"/></symbol>
+    <symbol id="preset-terminal" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="4"/><path d="m6.5 9 3 3-3 3m6.5 0h4"/></symbol>
+    <symbol id="preset-spark" viewBox="0 0 24 24"><path d="m12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5Z"/></symbol>
+    <symbol id="preset-book" viewBox="0 0 24 24"><path d="M3 5q5-2 9 1 4-3 9-1v14q-5-2-9 1-4-3-9-1ZM12 6v14"/></symbol>
+    <symbol id="preset-orbit" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><ellipse cx="12" cy="12" rx="11" ry="3.4" transform="rotate(-34 12 12)"/></symbol>
+    <symbol id="preset-leaf" viewBox="0 0 24 24"><path d="M20 3c-1 4 3 16-9 17-5 0-8-5-6-9C7 5 16 7 20 3ZM4 21l11-11"/></symbol>
+    <symbol id="preset-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m16 8-2.5 5.5L8 16l2.5-5.5Z"/></symbol>
+    <symbol id="preset-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5Zm-9 9 9 5 9-5m-18 4 9 5 9-5"/></symbol>
+  </svg>
   <header class="mast">
     <a class="brand" href="#home"><b class="mark" aria-hidden="true">at</b><strong>同频协作</strong><span lang="en">AgentTogether</span></a>
     <a class="account-link" id="accountLink" href="#account">我的账户</a>
@@ -36,13 +46,13 @@
         <button class="secondary" id="copyConsent">复制授权地址</button>
         <p class="hint">在已登录的同频协作页打开「我的账户 → 继续助手授权」，粘贴地址。</p>
       </div>
-      <form id="auth">
+      <form id="auth" autocomplete="off">
         <div class="switch" role="group" aria-label="账户入口">
           <button type="button" id="loginTab" aria-pressed="true">登录</button>
           <button type="button" id="registerTab" aria-pressed="false">创建账号</button>
         </div>
-        <label id="displayLabel" hidden>显示名称<input id="display" maxlength="40" autocomplete="nickname"></label>
-        <label>用户名<input id="username" required minlength="2" maxlength="100" autocomplete="username"></label>
+        <label id="displayLabel" hidden>显示名称<input id="display" maxlength="40" autocomplete="off"></label>
+        <label>用户名<input id="username" required minlength="2" maxlength="100" autocapitalize="none" spellcheck="false" autocomplete="username"></label>
         <label>密码<input id="password" required type="password" minlength="8" maxlength="256" autocomplete="current-password"></label>
         <div class="actions"><button class="primary" id="submitAuth">登录并继续</button><a class="back" id="forgot" href="#recover">忘记密码</a></div>
       </form>
@@ -51,9 +61,9 @@
     <section id="account" hidden>
       <h1 tabindex="-1">我的账户</h1><p id="accountName" class="intro"></p>
       <nav class="menu" aria-label="账户管理">
+        <a href="#agents"><span>我的助手<small>切换助手，管理各自的连接和授权</small></span></a>
         <a href="#resumeConsent"><span>继续助手授权<small>粘贴原助手给你的授权地址</small></span></a>
-        <a href="#agents"><span>我的助手<small>查看授权、使用记录和接入设置</small></span></a>
-        <a href="#contacts"><span>联系人<small>查看双方助手和连接状态</small></span></a>
+        <a href="#contacts"><span>我的连接<small>查看双方助手和连接状态</small></span></a>
         <a href="#messages"><span>收到的消息</span></a>
         <a href="#recoveryIssue"><span>保存恢复码</span></a>
       </nav>
@@ -109,14 +119,38 @@
       <a class="secondary" href="#account">我的账户</a>
     </section>
     <section id="agents" hidden>
-      <h1 tabindex="-1">我的助手</h1>
-      <div id="agentList" class="menu"></div>
-      <a href="#access" class="secondary foot-action">接入新助手</a>
-    </section>
-    <section id="agent" hidden>
-      <h1 id="agentName" tabindex="-1">助手详情</h1>
-      <dl id="agentFacts"></dl>
-      <button id="revoke" class="danger-link" hidden>收回授权</button>
+      <div class="section-head workspace-head">
+        <h1 tabindex="-1">我的助手</h1>
+        <a href="#access" class="primary add-agent"><span aria-hidden="true">＋</span>接入新助手</a>
+      </div>
+      <div class="agent-workspace">
+        <aside class="agent-rail" aria-label="助手选择">
+          <div class="rail-heading"><h2>已授权助手</h2><span id="agentCount"></span></div>
+          <nav id="agentList" aria-label="选择助手"></nav>
+          <label class="mobile-picker" for="mobileAgent">切换助手<select id="mobileAgent"></select></label>
+          <a class="rail-contacts" href="#contacts">我的连接 <span aria-hidden="true">↗</span></a>
+        </aside>
+        <div class="detail-column">
+          <p id="agentPlaceholder" class="empty">正在读取助手…</p>
+          <article id="agent" hidden aria-labelledby="agentName">
+            <header class="agent-identity">
+              <button class="icon-trigger" id="editIcon" aria-label="更换助手图标" title="更换助手图标"></button>
+              <div class="identity-text"><h2 id="agentName" tabindex="-1">助手详情</h2><p id="agentUse" class="meta"></p></div>
+            </header>
+            <section class="connections-block" aria-labelledby="connectionsHeading">
+              <div class="section-head">
+                <h3 id="connectionsHeading">助手连接 <span class="count" id="connectionCount"></span></h3>
+                <button id="newConnection" class="secondary">添加连接</button>
+              </div>
+              <div id="agentConnections"></div>
+            </section>
+            <section class="grant-block" aria-labelledby="grantHeading">
+              <div class="section-head"><h3 id="grantHeading">授权信息</h3><button id="revoke" class="danger-link" hidden>收回授权</button></div>
+              <dl id="agentFacts"></dl>
+            </section>
+          </article>
+        </div>
+      </div>
     </section>
     <section id="access" hidden>
       <h1 tabindex="-1">接入新助手</h1>
@@ -142,15 +176,21 @@
     </section>
 
     <section id="contacts" hidden>
-      <h1 tabindex="-1">联系人</h1><div id="contactList" class="menu"></div>
+      <h1 tabindex="-1">我的连接</h1><div id="contactList" class="menu"></div>
     </section>
     <section id="contact" hidden>
-      <h1 id="contactName" tabindex="-1">联系人详情</h1>
+      <h1 id="contactName" tabindex="-1">连接详情</h1>
       <dl id="contactFacts"></dl>
       <div id="binding" class="instruction compact" hidden>
-        <h2>绑定双方的助手</h2>
-        <p>你和对方各自请自己的助手认领这条旧连接。完成后可在这里查看各自的收发权限。</p>
-        <button id="copyClaim" class="secondary">复制绑定指令</button>
+        <h2 id="bindingTitle" tabindex="-1">绑定我的助手</h2>
+        <form id="bindForm">
+          <label for="bindAgent">选择我的助手</label>
+          <select id="bindAgent" required></select>
+          <p class="hint">绑定后，这条连接将交给选定的助手。更换助手需要断开联系后重新邀请。</p>
+          <button id="bindSubmit" class="primary">绑定这位助手</button>
+        </form>
+        <p id="bindEmpty" hidden>还没有可绑定的助手。请接入一位具有配对和读取权限的助手。</p>
+        <a id="bindAccess" href="#access" class="secondary" hidden>接入新助手</a>
       </div>
       <button id="disconnect" class="danger-link" hidden>断开联系</button>
     </section>
@@ -164,6 +204,19 @@
     <noscript>请开启 JavaScript 以复制指令或管理账户。</noscript>
   </main>
 
+  <dialog id="iconDialog" closedby="any" aria-labelledby="iconTitle">
+    <form id="iconForm">
+      <h2 id="iconTitle">更换助手图标</h2>
+      <fieldset class="icon-choices" id="iconChoices"><legend class="sr-only">预设图标</legend></fieldset>
+      <p id="iconError" role="alert"></p>
+      <div class="actions"><button type="button" id="cancelIcon" class="secondary">取消</button><button class="primary">保存图标</button></div>
+    </form>
+  </dialog>
+  <dialog id="connectionDialog" closedby="any" aria-labelledby="connectionTitle">
+    <h2 id="connectionTitle">添加连接</h2><p id="connectionIntro"></p>
+    <div id="connectionChoices" class="menu"></div>
+    <div class="actions"><button id="closeConnection" class="secondary">关闭</button></div>
+  </dialog>
   <dialog id="confirmDialog" closedby="any" aria-labelledby="confirmTitle" aria-describedby="confirmText">
     <h2 id="confirmTitle"></h2><p id="confirmText"></p><p id="confirmError" role="alert"></p>
     <div class="actions"><button id="cancel" class="secondary" autofocus>取消</button><button id="confirm" class="danger"></button></div>

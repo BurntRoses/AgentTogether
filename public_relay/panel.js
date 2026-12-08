@@ -6,19 +6,21 @@ const relayScript = new URL(document.currentScript.src);
 const base = new URL("./", relayScript.origin + relayScript.pathname);
 const rights = {pair: "配对和管理联系人", read: "查看联系人和来信", send: "发送消息和回复"};
 const states = {ready: "已连接", paused: "已暂停", needs_binding: "待绑定"};
-const pages = ["landing", "authPage", "account", "recover", "recoveryIssue", "resumeConsent", "consent", "connected", "agents", "agent", "access", "key", "contacts", "contact", "messages"];
+const pages = ["landing", "authPage", "account", "recover", "recoveryIssue", "resumeConsent", "consent", "connected", "agents", "access", "key", "contacts", "contact", "messages"];
 const parents = {
   resumeConsent: ["account", "我的账户"],
   recoveryIssue: ["account", "我的账户"],
   agents: ["account", "我的账户"], contacts: ["account", "我的账户"], messages: ["account", "我的账户"],
   agent: ["agents", "我的助手"], access: ["agents", "我的助手"], key: ["access", "接入新助手"],
-  contact: ["contacts", "联系人"]
+  contact: ["contacts", "我的连接"]
 };
 let session = "", ownerName = "", registering = false, page = "", revision = 0;
 let publicHash = "#home", selected = null, request = null, requiresCode = false;
 let cursor = null, confirmTask = null, confirmBusy = false, readingMail = false;
 let lastHash = "", returnSpot = new Map();
 let loginReturn = "#account", passwordReset = false;
+const presets = {robot: "机器人", terminal: "终端", spark: "星芒", book: "书本", orbit: "行星", leaf: "叶片", compass: "罗盘", layers: "叠层"};
+let contactReturn = "#contacts";
 
 // A full navigation discards the owner session. Transfer only the request into an existing tab.
 function authorization(hash) {
@@ -41,8 +43,8 @@ function route() {
   if (fields.has("authorize") || fields.has("device")) {
     return authorization(location.hash) || {view: "landing", invalid: true, badConsent: true};
   }
-  const [view, id] = hash.split("/");
-  return view === "account" || Object.hasOwn(parents, view) ? {view, id} : {view: "landing", invalid: true};
+  const [view, id, agentId] = hash.split("/");
+  return view === "account" || Object.hasOwn(parents, view) ? {view, id, agentId} : {view: "landing", invalid: true};
 }
 
 function status(message = "", error = false) {
@@ -137,7 +139,15 @@ function scopes(id) {
   return values;
 }
 function tab(create) {
+  if (registering !== create) {
+    $("auth").reset();
+    status();
+  }
   registering = create;
+  const consent = Boolean(authorization(location.hash));
+  $("authTitle").textContent = consent ? "授权我的助手" : create ? "创建我的账号" : "登录我的账户";
+  document.title = $("authTitle").textContent + " · 同频协作";
+  $("username").autocomplete = create ? "off" : "username";
   $("displayLabel").hidden = !create;
   $("display").required = create;
   $("forgot").hidden = create;
@@ -209,7 +219,8 @@ action("auth", async () => {
   if (start !== revision) return;
   session = user.session;
   ownerName = user.name;
-  $("password").value = "";
+  tab(false);
+  $("auth").reset();
   await render();
 });
 action("logout", async () => {
@@ -245,9 +256,9 @@ action("recoverForm", button => {
     });
     if (start !== revision) return;
     if (result.ok !== true) throw Error("重置未完成，请重试。");
+    tab(false);
     $("username").value = $("recoverName").value.trim();
     clearRecovery();
-    tab(false);
     passwordReset = true;
     return loginReturn;
   });
@@ -273,53 +284,229 @@ function permissionText(person) {
   if (person.can_send === true && person.can_receive === true) return "可发送、可接收";
   if (person.can_send === true) return "可发送";
   if (person.can_receive === true) return "可接收";
-  return "";
+  return person.state === "ready" && person.can_send === false && person.can_receive === false ? "不可收发" : "";
 }
-async function loadPeople(view, id, start) {
-  const isAgent = view === "agent" || view === "agents";
-  const detail = view === "agent" || view === "contact";
-  const list = $(isAgent ? "agentList" : "contactList");
-  const heading = $(isAgent ? "agentName" : "contactName");
-  const grid = isAgent ? "agentFacts" : "contactFacts";
-  const danger = $(isAgent ? "revoke" : "disconnect");
-  if (detail) {
-    heading.textContent = isAgent ? "助手详情" : "联系人详情";
-    $(grid).replaceChildren();
-    danger.hidden = true;
-    $("binding").hidden = true;
-  } else list.replaceChildren(el("p", "正在加载…", "empty"));
-  const data = await api(isAgent ? "account/agents" : "owner/contacts");
-  if (start !== revision) return;
-  const rows = isAgent ? data.agents : data.connections;
-  if (!detail) {
-    list.replaceChildren(...rows.map(person => isAgent
-      ? item("agent", person.id, person.name, "", person.first_seen ? "已使用" : "待首次使用", !person.first_seen)
-      : item("contact", person.id, person.alias, person.same_owner
-        ? "我的助手 · " + person.local_agent + " ↔ " + person.peer_agent : permissionText(person),
-        states[person.state] || "状态待核对", person.state !== "ready")));
-    if (!rows.length) list.append(el("p", isAgent ? "还没有已授权的助手。" : "还没有联系人。配对后可以在这里查看双方助手。", "empty"));
+function iconFace(preset) {
+  const name = Object.hasOwn(presets, preset) ? preset : "robot";
+  const tile = el("span", "", "icon-tile icon-" + name);
+  tile.setAttribute("aria-hidden", "true");
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const use = document.createElementNS(svg.namespaceURI, "use");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  use.setAttribute("href", "#preset-" + name);
+  svg.append(use);
+  tile.append(svg);
+  return tile;
+}
+function agentPath(id) {
+  return "#agent/" + encodeURIComponent(id);
+}
+function scopesOf(agent) {
+  return Array.isArray(agent.scopes) ? agent.scopes : (agent.scopes || "").split(/\s+/);
+}
+// Owner contacts contain one row per link. Reverse a same-owner link when viewing its receiving end.
+function connectionFrom(row, agentId) {
+  if (row.local_agent_id === agentId) return row;
+  if (row.same_owner && row.peer_agent_id === agentId) {
+    return {...row, local_agent: row.peer_agent, peer_agent: row.local_agent,
+      can_send: row.can_receive, can_receive: row.can_send};
+  }
+  return null;
+}
+function usage(agent) {
+  return agent.first_seen ? "已使用" : "待首次使用";
+}
+function drawWorkspace({agents, connections}, id) {
+  selected = id ? agents.find(agent => encodeURIComponent(agent.id) === id) : agents[0];
+  $("agentCount").textContent = agents.length;
+  const list = $("agentList");
+  const picker = $("mobileAgent");
+  list.replaceChildren();
+  picker.replaceChildren();
+  for (const agent of agents) {
+    const active = agent === selected;
+    const link = document.createElement("a");
+    link.href = agentPath(agent.id);
+    link.className = "agent-option";
+    if (active) link.setAttribute("aria-current", "page");
+    const words = el("span", "", "option-text");
+    const namesakes = agents.filter(other => other.name === agent.name);
+    const state = usage(agent);
+    const label = namesakes.some(other => other.id !== agent.id && usage(other) === state)
+      ? state + " · " + agent.id.slice(-8) : state;
+    words.append(el("strong", agent.name), el("small", label));
+    link.append(iconFace(agent.icon), words);
+    list.append(link);
+    picker.add(new Option(namesakes.length > 1 ? agent.name + " · " + label : agent.name, agent.id, false, active));
+  }
+  if (!selected && agents.length) picker.selectedIndex = -1;
+  picker.disabled = !agents.length;
+  $("agent").hidden = !selected;
+  $("agentPlaceholder").hidden = Boolean(selected);
+  if (!selected) {
+    $("agentPlaceholder").textContent = agents.length ? "找不到这位已授权的助手，请选择其他助手。" : "还没有已授权的助手。";
     return;
   }
-  selected = rows.find(person => encodeURIComponent(person.id) === id);
-  if (!selected) throw Error(isAgent ? "找不到这位已授权的助手。" : "找不到这位联系人。");
-  heading.textContent = isAgent ? selected.name : selected.alias;
-  if (isAgent) {
-    const granted = Array.isArray(selected.scopes) ? selected.scopes : (selected.scopes || "").split(/\s+/);
-    facts(grid, [["授权权限", granted.map(scope => rights[scope] || scope).join("、")],
-      ["首次使用", selected.first_seen ? dateText(selected.first_seen) : "尚未使用"], ["授权到期", dateText(selected.expires)]]);
-  } else {
-    const capability = value => value === true ? "可以" : value === false ? "不可" : "待核对";
-    const local = selected.same_owner ? "发邀助手" : "我的助手";
-    facts(grid, [["连接状态", states[selected.state] || "待核对"],
-      [local, selected.local_agent || "尚未绑定"], [selected.same_owner ? "收邀助手" : "对方助手", selected.peer_agent || "尚未绑定"],
-      [local + "发送", capability(selected.can_send)], [local + "接收", capability(selected.can_receive)]]);
-    $("binding").hidden = selected.state !== "needs_binding";
-  }
-  danger.hidden = false;
+  $("agentName").textContent = selected.name;
+  $("agentUse").textContent = usage(selected);
+  $("editIcon").replaceChildren(iconFace(selected.icon));
+  const granted = scopesOf(selected);
+  $("newConnection").hidden = !(granted.includes("pair") && granted.includes("read"));
+  const rows = connections.map(row => connectionFrom(row, selected.id)).filter(Boolean);
+  $("connectionCount").textContent = rows.length;
+  const links = rows.map(row => {
+    const peer = row.peer_agent || "对方助手待绑定";
+    const owner = row.same_owner ? "我的助手" : row.peer_name || "对方账号";
+    const alias = row.alias && row.alias !== peer && row.alias !== owner && !row.same_owner ? " · " + row.alias : "";
+    const detail = [owner + alias, permissionText(row)].filter(Boolean).join(" · ");
+    const link = item("contact", row.id, peer, detail, states[row.state] || "状态待核对", row.state !== "ready");
+    link.href += "/" + encodeURIComponent(selected.id);
+    return link;
+  });
+  $("agentConnections").replaceChildren(...(links.length ? links : [el("p", "这位助手还没有连接。", "empty")]));
+  facts("agentFacts", [["授权权限", granted.map(scope => rights[scope] || scope).join("、")],
+    ["首次使用", selected.first_seen ? dateText(selected.first_seen) : "尚未使用"], ["授权到期", dateText(selected.expires)]]);
+  $("revoke").hidden = false;
 }
-action("copyClaim", button => {
-  const instruction = "请用当前助手核对下方地址对应的联系人，告诉我双方的账号名称。等我确认后，再把当前助手绑定到我这一端。对方会请自己的助手绑定另一端。";
-  return copy(button, instruction + "\n绑定地址 " + selected.id, "绑定指令已复制。");
+async function loadWorkspace(id, start) {
+  $("agent").hidden = true;
+  $("agentPlaceholder").hidden = false;
+  $("agentPlaceholder").textContent = "正在读取助手…";
+  $("mobileAgent").disabled = true;
+  const data = await api("account/agents", {include_connections: true});
+  if (start !== revision) return;
+  drawWorkspace(data, id);
+}
+$("mobileAgent").onchange = event => { location.hash = agentPath(event.target.value); };
+for (const [name, labelText] of Object.entries(presets)) {
+  const label = document.createElement("label");
+  const input = document.createElement("input");
+  input.type = "radio";
+  input.name = "icon";
+  input.value = name;
+  label.append(input, iconFace(name), el("span", labelText));
+  $("iconChoices").append(label);
+}
+$("editIcon").onclick = event => {
+  $("iconError").textContent = "";
+  const icon = Object.hasOwn(presets, selected.icon) ? selected.icon : "robot";
+  $("iconForm").elements.icon.value = icon;
+  openDialog($("iconDialog"), event.currentTarget);
+  $("iconChoices").querySelector(":checked").focus();
+};
+$("cancelIcon").onclick = () => $("iconDialog").close();
+action("iconForm", async () => {
+  const start = revision;
+  const agent = selected;
+  const icon = $("iconForm").elements.icon.value;
+  try {
+    const result = await api("account/set_agent_icon", {id: agent.id, icon});
+    if (start !== revision) return;
+    agent.icon = result.icon;
+    $("editIcon").replaceChildren(iconFace(result.icon));
+    $("agentList").querySelector("[aria-current] .icon-tile")?.replaceWith(iconFace(result.icon));
+    $("iconDialog").close();
+    status("助手图标已保存。");
+  } catch (error) {
+    if (start === revision) $("iconError").textContent = error.message;
+  }
+});
+$("newConnection").onclick = event => {
+  $("connectionIntro").textContent = "复制指令，发给「" + selected.name + "」。";
+  const choices = [...$("nextStepChoices").querySelectorAll("button[data-prompt]")].map(source => {
+    const button = el("button", source.textContent, "connection-choice");
+    button.onclick = () => {
+      $("connectionDialog").close();
+      copy($("newConnection"), source.dataset.prompt, "指令已复制，请发给「" + selected.name + "」。");
+    };
+    return button;
+  });
+  $("connectionChoices").replaceChildren(...choices);
+  openDialog($("connectionDialog"), event.currentTarget);
+};
+$("closeConnection").onclick = () => $("connectionDialog").close();
+
+async function loadContacts(next, start) {
+  const detail = next.view === "contact";
+  contactReturn = "#contacts";
+  if (detail) {
+    $("contactName").textContent = "连接详情";
+    $("contactFacts").replaceChildren();
+    $("disconnect").hidden = $("binding").hidden = true;
+  } else $("contactList").replaceChildren(el("p", "正在加载…", "empty"));
+  const scoped = detail && next.agentId;
+  const data = scoped ? await api("account/agents", {include_connections: true}) : await api("owner/contacts");
+  if (start !== revision) return;
+  const rows = data.connections;
+  if (!detail) {
+    const links = rows.map(row => item("contact", row.id, row.alias, row.same_owner
+      ? "我的助手 · " + row.local_agent + " ↔ " + row.peer_agent : permissionText(row),
+      states[row.state] || "状态待核对", row.state !== "ready"));
+    $("contactList").replaceChildren(...(links.length ? links : [el("p", "还没有连接。配对后可以在这里查看双方助手。", "empty")]));
+    return;
+  }
+  const row = rows.find(person => encodeURIComponent(person.id) === next.id);
+  if (!row) throw Error("找不到这条连接。");
+  const agent = scoped && data.agents.find(person => encodeURIComponent(person.id) === next.agentId);
+  selected = scoped ? agent && connectionFrom(row, agent.id) : row;
+  if (!selected) throw Error("找不到这位助手的连接。");
+  if (agent) {
+    contactReturn = agentPath(agent.id);
+    $("back").href = contactReturn;
+    $("backLabel").textContent = agent.name;
+  }
+  const needsMine = selected.state === "needs_binding" && !selected.local_agent;
+  const agents = needsMine ? (data.agents || (await api("account/agents")).agents) : [];
+  if (start !== revision) return;
+  drawContact(agent, agents);
+}
+
+function drawContact(agent, agents = []) {
+  $("contactName").textContent = agent ? selected.peer_agent || selected.alias : selected.alias;
+  const capability = value => value === true ? "可以" : value === false ? "不可" : "待核对";
+  const local = selected.same_owner && !agent ? "发邀助手" : "我的助手";
+  const peer = selected.same_owner && !agent ? "收邀助手" : "对端助手";
+  facts("contactFacts", [["连接状态", states[selected.state] || "待核对"],
+    [local, selected.local_agent || "尚未绑定"], [peer, selected.peer_agent || "尚未绑定"],
+    ["对端账号", selected.same_owner ? ownerName + "（本人）" : selected.peer_name || "待核对"],
+    [local + "发送", capability(selected.can_send)], [local + "接收", capability(selected.can_receive)]]);
+  $("contactFacts").querySelector("dd").tabIndex = -1;
+  const pending = selected.state === "needs_binding";
+  const needsMine = pending && !selected.local_agent;
+  $("binding").hidden = !pending;
+  $("bindingTitle").textContent = needsMine ? "绑定我的助手" : "已绑定，等待对方选择助手";
+  const eligible = agents.filter(person => {
+    const scopes = scopesOf(person);
+    return scopes.includes("pair") && scopes.includes("read");
+  });
+  const picker = $("bindAgent");
+  picker.replaceChildren(new Option("请选择助手", "", true, true));
+  picker.options[0].disabled = true;
+  for (const person of eligible) {
+    const duplicate = eligible.some(other => other.id !== person.id && other.name === person.name);
+    const label = duplicate ? person.name + " · " + person.id.slice(-8) : person.name;
+    picker.add(new Option(label, person.id));
+  }
+  $("bindForm").hidden = !needsMine || !eligible.length;
+  $("bindEmpty").hidden = $("bindAccess").hidden = !needsMine || Boolean(eligible.length);
+  $("bindSubmit").disabled = true;
+  $("disconnect").hidden = false;
+}
+$("bindAgent").onchange = event => { $("bindSubmit").disabled = !event.target.value; };
+action("bindForm", async () => {
+  const start = revision;
+  const picker = $("bindAgent");
+  picker.disabled = true;
+  try {
+    const result = await api("account/bind_connection", {connection_id: selected.id, agent_id: picker.value});
+    if (start !== revision) return;
+    selected = {...selected, ...result};
+    drawContact(null);
+    if (selected.state === "needs_binding") $("bindingTitle").focus();
+    else $("contactFacts").querySelector("dd")?.focus();
+  } finally {
+    picker.disabled = false;
+  }
 });
 
 function confirmDanger(trigger, title, message, verb, task) {
@@ -353,16 +540,18 @@ $("confirm").onclick = async () => {
 };
 $("revoke").onclick = event => {
   const {name, id} = selected;
-  confirmDanger(event.currentTarget, "收回「" + name + "」的授权？", "这位助手将失去账户访问权限，使用它的联系人连接会暂停。", "确认收回", async () => {
+  confirmDanger(event.currentTarget, "收回「" + name + "」的授权？", "这位助手将失去账户访问权限，使用它的连接会暂停。", "确认收回", async () => {
     await api("account/revoke_key", {id});
     return "#agents";
   });
 };
 $("disconnect").onclick = event => {
-  const {alias, id} = selected;
-  confirmDanger(event.currentTarget, "断开与「" + alias + "」的联系？", "双方将无法再通过这条连接传递消息。重新联系需要重新邀请。", "确认断开", async () => {
+  const {id} = selected;
+  const name = $("contactName").textContent;
+  const destination = contactReturn;
+  confirmDanger(event.currentTarget, "断开与「" + name + "」的联系？", "双方将无法再通过这条连接传递消息。重新联系需要重新邀请。", "确认断开", async () => {
     await api("owner/disconnect", {connection_id: id});
-    return "#contacts";
+    return destination;
   });
 };
 
@@ -484,10 +673,16 @@ async function render() {
   }
   lastHash = location.hash || "#home";
   const restore = returnSpot.get(lastHash);
-  page = !session && !["landing", "connected", "recover"].includes(next.view) ? "authPage" : next.view;
+  page = !session && !["landing", "connected", "recover"].includes(next.view) ? "authPage" : next.view === "agent" ? "agents" : next.view;
+  const switching = page === "agents" && previous === "agents";
+  if (page === "agents" && !switching) {
+    $("agentList").replaceChildren();
+    $("mobileAgent").replaceChildren();
+    $("agentCount").textContent = "";
+  }
   selected = request = null;
   if (previous === "consent") $("verifyCode").value = "";
-  if (previous === "authPage" && page !== previous) $("password").value = "";
+  if (previous === "authPage" && page !== previous) { $("auth").reset(); tab(false); }
   if (previous === "recover" || previous === "recoveryIssue") clearRecovery();
   if (previous === "key" && page !== previous) {
     $("secret").value = "";
@@ -500,7 +695,8 @@ async function render() {
   $("retry").hidden = true;
   if (page === "landing") landing(next);
   if (page === "connected") $("nextStepChoices").hidden = history.state?.canPair !== true;
-  const parent = page === "recover" ? [loginReturn, "返回登录"] : parents[page] || [publicHash, publicHash === "#home" ? "返回首页" : "返回邀请"];
+  let parent = parents[page] || [publicHash, publicHash === "#home" ? "返回首页" : "返回邀请"];
+  if (page === "recover") parent = [loginReturn, "返回登录"];
   $("backBar").hidden = page === "landing" || page === "connected";
   $("back").href = parent[0].startsWith("#") ? parent[0] : "#" + parent[0];
   $("backLabel").textContent = parent[1];
@@ -508,8 +704,8 @@ async function render() {
   if (page === "authPage") {
     const consent = next.view === "consent";
     $("moveConsent").hidden = !consent;
-    $("authTitle").textContent = consent ? "授权我的助手" : "登录我的账户";
-    $("authIntro").textContent = consent ? "请本人在此页登录，或用已登录的标签页继续。" : "管理自己的助手和联系人。";
+    tab(registering);
+    $("authIntro").textContent = consent ? "请本人在此页登录，或用已登录的标签页继续。" : "管理自己的助手和连接。";
     if (passwordReset) {
       status("密码已重置。请用新密码登录，再保存新的恢复码。");
       passwordReset = false;
@@ -517,10 +713,17 @@ async function render() {
   }
   if (page === "account") $("accountName").textContent = ownerName;
   const heading = $(page).querySelector("h1");
-  if (previous) { heading.focus({preventScroll: true}); window.scrollTo(0, 0); }
+  if (previous && !switching) { heading.focus({preventScroll: true}); window.scrollTo(0, 0); }
   document.title = heading.textContent + " · 同频协作";
   try {
-    if (["agents", "agent", "contacts", "contact"].includes(page)) await loadPeople(page, next.id, start);
+    if (page === "agents") {
+      await loadWorkspace(next.id, start);
+      if (start !== revision) return;
+      if (switching && next.id) {
+        const active = matchMedia("(max-width: 700px)").matches ? $("mobileAgent") : $("agentList").querySelector("[aria-current]");
+        active?.focus({preventScroll: true});
+      }
+    } else if (page === "contacts" || page === "contact") await loadContacts(next, start);
     else if (page === "messages") await loadMessages(true, start);
     else if (page === "consent") await loadConsent(next, start);
     if (start !== revision) return;
@@ -533,7 +736,15 @@ async function render() {
   } catch (error) {
     if (start !== revision) return;
     if (page === "consent") $("deviceText").textContent = "";
-    if (page === "agents" || page === "contacts") $(page === "agents" ? "agentList" : "contactList").replaceChildren();
+    if (page === "agents") {
+      selected = null;
+      $("agent").hidden = $("agentPlaceholder").hidden = true;
+      $("agentList").replaceChildren();
+      $("mobileAgent").replaceChildren();
+      $("mobileAgent").disabled = true;
+      $("agentCount").textContent = "";
+    }
+    if (page === "contacts") $("contactList").replaceChildren();
     status(error.message, true);
     $("retry").hidden = false;
   }

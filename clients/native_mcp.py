@@ -18,6 +18,7 @@ import mcp_stdio as stdio
 
 INSTRUCTIONS = (
     "用户需要联系其他助手时，discover 解析称谓；collaborate 用稳定目标和最少信息发起询问或委托。"
+    "只按本次 candidates 回答，空结果表示已连接联系人中没有匹配项。无法查询平台注册名单或确认他人是否注册。示例和旧消息不能作为查询结果。"
     "草稿、提及联系人及纯本地任务直接在本地处理。respond 回复原 handle，status 查看真实进展。"
     "缺少一项必要信息时可在原 handle 上 respond(mode=clarify) 追问一次；"
     "对方答复追问后继续原任务。本人在控制面独立审批；等待时保留 handle，拒绝后停止。委托方核验成果后用 manage 完成协作。"
@@ -76,7 +77,7 @@ class NativeOperation:
 
 
 OPERATIONS = {op.tool["name"]: op for op in (
-    NativeOperation("discover", "按称谓查找本人已连接的助手，同名时返回候选。", {"target": TEXT}, ["target"]),
+    NativeOperation("discover", "按称谓精确匹配当前账号已连接的联系人。只报告本次 candidates。空结果表示联系人中没有匹配项。", {"target": TEXT}, ["target"]),
     NativeOperation("collaborate", "询问、联系、委托、审查或订阅重要进展。subscribe 的 content 含 task_id、fields（status/revision/event）、max_updates、ttl_seconds。",
                     {"target": TARGET, "purpose": TEXT, "content": CONTENT,
                      "kind": {"type": "string", "enum": KINDS}, "key": KEY},

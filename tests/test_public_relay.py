@@ -184,11 +184,14 @@ class Journey(unittest.TestCase):
             row=right.accept_connection({"code":code})
             old=left.send_connection({"alias":"Beryl","body":"earlier","client_id":"past"})
         cid=row["id"]
-        self.assertEqual(self.post("tools/contacts",key=self.ak)["connections"][0]["state"],"needs_binding")
-        self.post("tools/claim_connection",{"connection_id":cid},self.ak)
+        self.assertEqual(self.post("tools/contacts",key=self.ak)["connections"],[])
+        def select(session):
+            grant = self.post("account/agents", key=session)["agents"][0]["id"]
+            return self.post("account/bind_connection", {"connection_id":cid, "agent_id":grant}, session)
+        select(self.a)
         with self.assertRaisesRegex(ValueError,"409"):
             self.post("tools/send",{"connection_id":cid,"body":"wait","client_id":"wait"},self.ak)
-        self.assertEqual(self.post("tools/claim_connection",{"connection_id":cid},self.bk)["state"],"ready")
+        self.assertEqual(select(self.b)["state"],"ready")
         self.assertFalse(self.post("tools/inbox",key=self.bk)["messages"])
         with self.assertRaisesRegex(ValueError,"403"):
             self.post("tools/reply",{"message_id":old["id"],"body":"no","client_id":"x"},self.bk)
@@ -205,7 +208,8 @@ class Journey(unittest.TestCase):
         linked = self.post("tools/accept_invite", {"code":old_invite}, reader)
         self.assertEqual(linked["state"], "needs_binding")
         target = {"connection_id":linked["id"]}
-        a_contact = self.post("tools/claim_connection", target, self.ak)
+        agent_id = self.post("account/agents", key=self.a)["agents"][0]["id"]
+        a_contact = self.post("account/bind_connection", dict(target, agent_id=agent_id), self.a)
         self.assertEqual((a_contact["can_send"], a_contact["can_receive"]), (True, False))
         b_contact = self.post("tools/accept_invite", {"code":old_invite}, reader)
         self.assertEqual((b_contact["id"], b_contact["can_send"], b_contact["can_receive"]),

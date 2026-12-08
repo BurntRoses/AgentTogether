@@ -482,9 +482,9 @@ class Service:
                 raise Problem(409, "这个别名已被使用，请选择另一个别名")
             raise Problem(409, "邀请方的别名已被使用，请对方换一个别名重新邀请")
 
-    def connection_invite(self, data):
+    def connection_invite(self, data, *, check_legacy_alias=True):
         alias = field(data, "alias", 80) if "alias" in data else ""
-        if alias:
+        if alias and check_legacy_alias:
             self.check_alias(self.owner, alias)
         code = secrets.token_urlsafe(32)
         issued = time.time()

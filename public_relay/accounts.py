@@ -4,12 +4,16 @@ import secrets
 import time
 
 from storage import Problem, digest, field, password_hash, uid
+from . import bindings
 
 SCOPES = {"pair", "read", "send"}
+ICON_PRESETS = {"robot", "terminal", "spark", "book", "orbit", "leaf", "compass", "layers"}
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS public_agents (
  id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
  name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, scopes TEXT NOT NULL, expires REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS public_agent_icons (
+ agent TEXT PRIMARY KEY REFERENCES public_agents(id) ON DELETE CASCADE, preset TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS public_pairing (
  code_hash TEXT PRIMARY KEY, secret_hash TEXT NOT NULL UNIQUE, name TEXT NOT NULL, expires REAL NOT NULL,
  status TEXT NOT NULL, agent TEXT, owner TEXT REFERENCES users ON DELETE CASCADE, scopes TEXT);
@@ -96,6 +100,37 @@ def recover(s, data):
     return {"ok": True}
 
 
+def owner_agents(s, with_connections):
+    agents = s.all("""SELECT a.id,a.name,a.scopes,a.expires,t.first_seen,COALESCE(i.preset,'robot') AS icon
+                      FROM public_agents a LEFT JOIN public_agent_activity t ON t.agent=a.id
+                      LEFT JOIN public_agent_icons i ON i.agent=a.id
+                      WHERE a.owner=? AND a.expires>? ORDER BY a.rowid DESC""", s.owner, time.time())
+    result = {"agents": agents}
+    if with_connections:
+        rows = bindings.contacts(s)["connections"]
+        # Legacy contact rows expose names only. Match their actual owner-side grant, including duplicate names.
+        bound = {row["connection"]: row["agent"] for row in s.all(
+            "SELECT connection,agent FROM public_endpoints WHERE owner=?", s.owner)}
+        for row in rows:
+            if "local_agent_id" not in row:
+                row["local_agent_id"] = bound.get(row["id"])
+        result["connections"] = rows
+    return result
+
+
+def set_agent_icon(s, data):
+    ident = field(data, "id", 100)
+    icon = field(data, "icon", 24)
+    if icon not in ICON_PRESETS:
+        raise Problem(400, "请选择列表中的图标")
+    saved = s.run("""INSERT INTO public_agent_icons(agent,preset)
+                     SELECT id,? FROM public_agents WHERE id=? AND owner=? AND expires>?
+                     ON CONFLICT(agent) DO UPDATE SET preset=excluded.preset""", icon, ident, s.owner, time.time())
+    if not saved.rowcount:
+        raise Problem(404, "未找到此助手")
+    return {"icon": icon}
+
+
 def account(s, action, data, token, base):
     if action == "recover":
         return recover(s, data)
@@ -137,15 +172,21 @@ def account(s, action, data, token, base):
         s.run("DELETE FROM sessions WHERE hash=?",digest(token))
         return {"ok":True}
     if action=="agents":
-        return {"agents":s.all("SELECT a.id,a.name,a.scopes,a.expires,t.first_seen FROM public_agents a LEFT JOIN public_agent_activity t ON t.agent=a.id WHERE a.owner=? AND a.expires>? ORDER BY a.rowid DESC",s.owner,time.time())}
+        return owner_agents(s, data.get("include_connections") is True)
+    if action=="set_agent_icon":
+        return set_agent_icon(s, data)
     if action=="create_key":
         key="at_public_"+secrets.token_urlsafe(40)
         ident=grant(s,field(data,"name",60),data.get("scopes"),digest(key))
         return {"token":key,"id":ident}
+    if action=="bind_connection":
+        return bindings.bind_for_owner(s, data)
     if action=="revoke_key":
         ident=field(data,"id",100)
         if not s.run("DELETE FROM public_agents WHERE owner=? AND id=?",s.owner,ident).rowcount:
             raise Problem(404,"未找到此助手")
+        s.run("""DELETE FROM connections WHERE inviter_id=? AND acceptor_id IS NULL
+                 AND id IN (SELECT connection FROM public_endpoints WHERE owner=? AND agent=?)""", s.owner, s.owner, ident)
         return {"ok":True}
     if action in ("device_info","approve","deny"):
         key=digest(field(data,"code",100))

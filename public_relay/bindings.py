@@ -1,6 +1,6 @@
 """A public contact connects two particular grants, each selected by its owner."""
 import time
-from storage import Problem, digest, task_notice_visible
+from storage import Problem, digest, field, task_notice_visible
 from . import agent_links
 
 SCHEMA = """
@@ -18,16 +18,16 @@ CREATE INDEX IF NOT EXISTS public_direct_reply ON messages(reply_to,seq) WHERE r
 CREATE INDEX IF NOT EXISTS public_endpoint_actor ON public_endpoints(agent,connection);
 """
 # Keep the endpoint after revocation. A new grant may never silently inherit it.
-def bind(s,connection):
-    if not s.agent or "read" not in s.agent["scopes"].split():
+def bind(s, connection, agent):
+    if not {"read", "pair"}.issubset(agent["scopes"].split()):
         raise Problem(403,"请用已获配对和读取权限的助手连接")
     previous=s.one("SELECT agent FROM public_endpoints WHERE connection=? AND owner=?",connection,s.owner)
     if previous:
-        if previous["agent"]!=s.agent["id"]:
+        if previous["agent"]!=agent["id"]:
             raise Problem(403,"这条连接已绑定另一位助手，请通过本人管理页断开后重新邀请")
         return
     cutoff=s.one("SELECT COALESCE(MAX(seq),0) AS n FROM messages")["n"]
-    s.run("INSERT INTO public_endpoints VALUES(?,?,?,?,?)",connection,s.owner,s.agent["id"],s.agent["name"],cutoff)
+    s.run("INSERT INTO public_endpoints VALUES(?,?,?,?,?)",connection,s.owner,agent["id"],agent["name"],cutoff)
 
 
 def endpoint(s,connection,owner):
@@ -39,12 +39,12 @@ def endpoint(s,connection,owner):
 def info(s,row):
     own=endpoint(s,row["id"],s.owner)
     peer=endpoint(s,row["id"],row["peer_id"])
-    if s.agent and own and own["agent"]!=s.agent["id"]:
-        raise Problem(404,"这条连接不属于当前助手")
-    if not own or not peer:
-        state="needs_binding"
-    elif min(own["expires"] or 0,peer["expires"] or 0)<=time.time():
+    if s.agent and (not own or own["agent"]!=s.agent["id"]):
+        raise Problem(404,"找不到此连接")
+    if any(end and (end["expires"] or 0)<=time.time() for end in (own,peer)):
         state="paused"
+    elif not own or not peer:
+        state="needs_binding"
     else:
         state="ready"
     can_send=state=="ready" and "send" in own["scopes"].split() and "read" in peer["scopes"].split()
@@ -53,12 +53,13 @@ def info(s,row):
 
 
 def contacts(s):
-    rows=s.connections()["connections"]
-    result=[]
-    for row in rows:
-        own=endpoint(s,row["id"],s.owner)
-        if not s.agent or not own or own["agent"]==s.agent["id"]:
-            result.append(info(s,row))
+    sql = s.connection_fields + " AND c.revoked_at IS NULL"
+    args = [s.owner]
+    if s.agent:
+        sql += " AND EXISTS (SELECT 1 FROM public_endpoints e WHERE e.connection=c.id AND e.owner=a.owner_id AND e.agent=?)"
+        args.append(s.agent["id"])
+    rows = s.all(sql + " ORDER BY a.alias_key,c.id", *args)
+    result = [info(s, row) for row in rows]
     return {"connections":result + agent_links.visible(s)}
 
 
@@ -68,7 +69,7 @@ def contact(s,connection,*,ready=False):
         if ready and direct[0]["state"] != "ready":
             raise Problem(409, "助手授权已失效，连接已暂停")
         return direct[0]
-    row=s.one(s.connection_fields+" AND c.id=?",s.owner,connection)
+    row=s.one(s.connection_fields+" AND c.id=? AND c.revoked_at IS NULL",s.owner,connection)
     if not row:
         raise Problem(404,"找不到此连接")
     result=info(s,row)
@@ -77,12 +78,29 @@ def contact(s,connection,*,ready=False):
     return result
 
 
+def bind_for_owner(s, data):
+    connection = field(data, "connection_id", 120)
+    agent_id = field(data, "agent_id", 100)
+    row = s.one(s.connection_fields + " AND c.id=? AND c.revoked_at IS NULL", s.owner, connection)
+    if not row:
+        raise Problem(404, "找不到此旧连接")
+    agent = s.one("SELECT id,name,scopes FROM public_agents WHERE owner=? AND id=? AND expires>?",
+                  s.owner, agent_id, time.time())
+    if not agent:
+        raise Problem(404, "未找到此助手")
+    peer = endpoint(s, connection, row["peer_id"])
+    if peer and (peer["expires"] or 0) <= time.time():
+        raise Problem(409, "对方助手授权已失效，请重新邀请")
+    bind(s, connection, agent)
+    return info(s, row)
+
+
 def invite(s,data,base):
     if not s.agent:
         raise Problem(403,"请让自己的助手发起邀请")
-    issued=s.connection_invite(data)
+    issued=s.connection_invite(data, check_legacy_alias=False)
     row=s.one("SELECT id FROM connections WHERE invite_hash=?",digest(issued["code"]))
-    bind(s,row["id"])
+    bind(s,row["id"],s.agent)
     if data.get("audience") == "self":
         s.run("INSERT INTO public_invite_recipients VALUES(?,?)", row["id"], s.owner)
     elif "recipient_address" in data:
@@ -113,7 +131,7 @@ def require_invitee(s, code):
     restriction = s.one("""SELECT t.recipient FROM public_invite_recipients t
                            JOIN connections c ON c.id=t.connection WHERE c.invite_hash=?""", digest(code))
     if restriction and restriction["recipient"] != s.owner:
-        raise Problem(404, "当前账号没有可接受的这份邀请，请核对接受邀请的账号")
+        raise Problem(404, "邀请已使用、已过期或已撤销")
 
 
 def share_text(url, base, own=False):
@@ -134,30 +152,77 @@ def accept(s, data):
         sender = endpoint(s, invite["id"], invite["inviter_id"])
         if sender:
             return agent_links.accept(s, data, invite, sender)
+    else:
+        # A consumed account-level invitation is not a grant for another assistant.
+        previous = s.one("""SELECT 1 FROM connections c JOIN public_endpoints e
+                            ON e.connection=c.id AND e.owner=c.acceptor_id
+                            WHERE c.invite_hash=? AND c.acceptor_id=? AND e.agent=?
+                            AND c.revoked_at IS NULL AND c.expires>?""",
+                         digest(data["code"]), s.owner, s.agent["id"], time.time())
+        if not previous:
+            raise Problem(404, "邀请已使用、已过期或已撤销")
     row=s.accept_connection(data)
     other=endpoint(s,row["id"],row["peer_id"])
     if other and (other["expires"] or 0)<=time.time():
         raise Problem(410,"发起邀请的助手授权已失效，请对方重新邀请")
-    bind(s,row["id"])
+    bind(s,row["id"],s.agent)
     return info(s,row)
 
 
+# Only recorded deliveries identify the two grants. Older, account-addressed mail
+# has no reliable assistant identity, even when its author has the same display name.
+ACTIVE_DELIVERY = """ FROM public_delivery d JOIN messages m ON m.id=d.message
+    JOIN public_agents sender ON sender.id=d.sender AND sender.owner=m.sender
+    JOIN public_agents recipient ON recipient.id=d.recipient AND recipient.owner=m.recipient_id
+    JOIN members x ON x.space=m.space_id AND x.user_id=?
+    LEFT JOIN connections c ON c.space_id=m.space_id
+    LEFT JOIN public_links l ON l.id=m.space_id
+    WHERE ((c.id IS NOT NULL AND c.revoked_at IS NULL) OR (l.id IS NOT NULL AND l.revoked_at IS NULL))
+      AND min(sender.expires,recipient.expires)>?"""
+
+
+def send(s, row, data, reply_to=None):
+    if "peer_agent_id" in row:
+        return agent_links.send(s, row, data, reply_to)
+    if not row["can_send"]:
+        raise Problem(403, "当前连接未获发送或接收权限")
+    peer = endpoint(s, row["id"], row["peer_id"])
+    client_id = field(data, "client_id", 120)
+    # A pre-upgrade retry must not stamp a grant on an unattributed historical message.
+    existing = s.one("""SELECT d.sender,d.recipient FROM messages m LEFT JOIN public_delivery d ON d.message=m.id
+                        WHERE m.space_id=? AND m.sender=? AND m.source='agent' AND m.client_id=?""",
+                     row["space_id"], s.owner, client_id)
+    if existing and (existing["sender"], existing["recipient"]) != (s.agent["id"], peer["agent"]):
+        raise Problem(409, "旧发送编号无法核对所属助手，请核对发送记录")
+    message = s.send_connection(dict(connection_id=row["id"], expected_recipient_id=row["peer_id"],
+                                     body=data["body"], client_id=client_id, reply_to=reply_to))
+    if not existing:
+        s.run("INSERT INTO public_delivery VALUES(?,?,?)", message["id"], s.agent["id"], peer["agent"])
+    return dict(message, sender_agent_id=s.agent["id"], recipient_agent_id=peer["agent"])
+
+
+def reply(s, data):
+    parent = s.one("SELECT coalesce(c.id,l.id) AS connection_id" + ACTIVE_DELIVERY +
+                   " AND m.id=? AND d.recipient=? AND m.recipient_id=x.user_id",
+                   s.owner, time.time(), data["message_id"], s.agent["id"])
+    if not parent:
+        raise Problem(403, "只能回复发给当前助手的消息")
+    row = contact(s, parent["connection_id"], ready=True)
+    return send(s, row, data, data["message_id"])
+
+
 def inbox(s,after):
-    sql = f"""SELECT {s.message_fields},m.seq,d.sender AS sender_agent_id,d.recipient AS recipient_agent_id FROM messages m
-              LEFT JOIN public_delivery d ON d.message=m.id
-              JOIN members x ON x.space=m.space_id AND x.user_id=? WHERE """
-    args = [s.owner]
+    fields = f"SELECT {s.message_fields},m.seq,d.sender AS sender_agent_id,d.recipient AS recipient_agent_id"
     if s.agent:
-        sql += """m.recipient_id=x.user_id AND (
-            d.recipient=?
-            OR EXISTS (SELECT 1 FROM connections c JOIN public_endpoints e ON e.connection=c.id
-               WHERE c.space_id=m.space_id AND c.revoked_at IS NULL AND e.owner=x.user_id
-                 AND e.agent=? AND m.seq>e.after_seq))"""
-        args.extend([s.agent["id"],s.agent["id"]])
+        sql = fields + ACTIVE_DELIVERY + " AND m.recipient_id=x.user_id AND d.recipient=?"
+        args = [s.owner, time.time(), s.agent["id"]]
     else:
-        sql += f"""(m.recipient_id IS NULL OR m.recipient_id=x.user_id)
+        sql = fields + f""" FROM messages m LEFT JOIN public_delivery d ON d.message=m.id
+            JOIN members x ON x.space=m.space_id AND x.user_id=?
+            WHERE (m.recipient_id IS NULL OR m.recipient_id=x.user_id)
             AND (m.sender!=x.user_id OR d.message IS NOT NULL)
             AND {task_notice_visible('x.user_id')}"""
+        args = [s.owner]
     if after:
         cursor=s.one(sql+" AND m.id=?",*args,after)
         if not cursor:
@@ -169,26 +234,13 @@ def inbox(s,after):
 
 
 def check_reply(s, message_id):
-    sent = s.one("""SELECT d.recipient FROM public_delivery d JOIN messages m ON m.id=d.message
-                    JOIN public_links l ON l.id=m.space_id AND l.revoked_at IS NULL
-                    WHERE d.message=? AND d.sender=?""", message_id, s.agent["id"])
-    if sent:
-        rows = s.all("""SELECT m.id,m.reply_to,m.body,m.by_name AS 'by',m.created_at FROM messages m
-                        JOIN public_delivery d ON d.message=m.id
-                        WHERE m.reply_to=? AND d.sender=? AND d.recipient=? ORDER BY m.seq DESC LIMIT 21""",
-                     message_id,sent["recipient"],s.agent["id"])
-        return {"status":"replied" if rows else "waiting","replies":list(reversed(rows[:20])),"has_earlier":len(rows)>20}
-    original = s.one("""SELECT m.space_id, m.recipient_id, e.after_seq
-                        FROM messages m JOIN connections c ON c.space_id=m.space_id
-                        JOIN public_endpoints e ON e.connection=c.id AND e.owner=m.sender
-                        JOIN members x ON x.space=m.space_id AND x.user_id=e.owner
-                        WHERE m.id=? AND m.sender=? AND e.agent=? AND m.seq>e.after_seq
-                          AND c.revoked_at IS NULL""", message_id, s.owner, s.agent["id"])
-    if not original:
+    actor = s.agent["id"]
+    sent = s.one("SELECT d.recipient,m.space_id" + ACTIVE_DELIVERY +
+                 " AND m.id=? AND m.sender=x.user_id AND d.sender=?", s.owner, time.time(), message_id, actor)
+    if not sent:
         raise Problem(404, "当前助手没有这条发件记录")
-    rows = s.all("""SELECT id, reply_to, body, by_name AS 'by', created_at FROM messages
-                    WHERE reply_to=? AND space_id=? AND sender=? AND recipient_id=? AND seq>?
-                    ORDER BY seq DESC LIMIT 21""", message_id, original["space_id"],
-                 original["recipient_id"], s.owner, original["after_seq"])
-    return {"status":"replied" if rows else "waiting", "replies":list(reversed(rows[:20])),
-            "has_earlier":len(rows)>20}
+    rows = s.all("""SELECT m.id,m.reply_to,m.body,m.by_name AS 'by',m.created_at FROM messages m
+                    JOIN public_delivery d ON d.message=m.id
+                    WHERE m.space_id=? AND m.reply_to=? AND d.sender=? AND d.recipient=?
+                    ORDER BY m.seq DESC LIMIT 21""", sent["space_id"], message_id, sent["recipient"], actor)
+    return {"status":"replied" if rows else "waiting","replies":list(reversed(rows[:20])),"has_earlier":len(rows)>20}
