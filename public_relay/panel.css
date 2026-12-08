@@ -49,6 +49,7 @@ h2,legend { font-size:1rem; font-weight:650 }
 .return-step { margin-top:18px; font-size:1.18rem; font-weight:600; text-wrap:balance }
 #connected .hint { margin:8px 0 24px }
 #copyPrompt { padding-inline:22px }
+.landing-actions .back { margin-left:0 }
 
 button,.secondary { font-family:inherit; font-size:.94rem; font-weight:600; line-height:1.4; border:0; padding:10px 16px; cursor:pointer; color:var(--ink); background:var(--soft) }
 .primary { background:var(--green); color:var(--on-green) }
@@ -141,6 +142,7 @@ dialog::backdrop { background:#11261e66 }
   .brand span { display:none }
   main { padding-inline:20px }
   #copyPrompt { width:100% }
+  .landing-actions { justify-content:center }
 }
 @media (forced-colors:active) {
   :where(a,button,input,textarea):focus-visible,.rights label:has(input:focus-visible) { outline:2px dashed Highlight; outline-offset:-4px }

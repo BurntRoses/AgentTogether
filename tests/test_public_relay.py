@@ -6,6 +6,9 @@ import sys
 import tempfile
 import threading
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
+from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -13,6 +16,38 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from public_relay.__main__ import serve
 from clients.public_connect import Remote, connect_user, invitation_code, save
+from clients import public_connect
+
+
+class ClientInvite(unittest.TestCase):
+    def test_invite_payload_and_output(self):
+        with tempfile.TemporaryDirectory() as home, patch.object(public_connect, "Remote") as remote:
+            instance = remote.return_value
+            instance.base = "https://relay.example/connect"
+            save(Path(home)/"connection.json", {"base":instance.base, "token":"assistant-A"})
+            invitation = {"share_text":"完整邀请"}
+            for flags, payload in (([], {}), (["--own"], {"audience":"self"})):
+                instance.post.reset_mock()
+                instance.post.side_effect = [{"owner":"本人"}, invitation]
+                output = StringIO()
+                argv = ["client", "--connect", "--invite", "--state-dir", home, *flags]
+                with patch.object(sys, "argv", argv), redirect_stdout(output):
+                    public_connect.main()
+                self.assertEqual(instance.post.call_args.args, ("tools/invite", payload, "assistant-A"))
+                self.assertEqual(json.loads(output.getvalue())["invitation"], invitation)
+
+            instance.post.reset_mock()
+            instance.post.side_effect = [{"owner":"本人"}, public_connect.ServiceError(400, "不支持此参数")]
+            with patch.object(sys, "argv", argv), self.assertRaisesRegex(ValueError, "HTTP 400"):
+                public_connect.main()
+            self.assertEqual(instance.post.call_count, 2)  # identity and the single restricted invitation
+
+    def test_own_requires_connect_and_invite(self):
+        for flags in (["--connect"], ["--call", "invite", "--invite"], ["--connect", "--join", "--invite"]):
+            with self.subTest(flags=flags), patch.object(sys, "argv", ["client", "--own", *flags]), redirect_stderr(StringIO()):
+                with self.assertRaises(SystemExit) as error:
+                    public_connect.main()
+                self.assertEqual(error.exception.code, 2)
 
 
 class Journey(unittest.TestCase):
@@ -88,6 +123,15 @@ class Journey(unittest.TestCase):
         self.assertEqual(result["owner"],"Alice")
         self.assertEqual(self.post("tools/identity",key=state["token"])["permissions"],["read"])
         self.assertEqual(connect_user(self.remote,home,"local helper")[0],state)
+        second = Path(self.tmp.name)/"second"
+        second.mkdir(mode=0o700)
+        _, info = connect_user(self.remote, second, "review assistant")
+        self.post("account/approve", {"code":info["url"].split("=")[1], "verify_code":info["code"],
+                                    "scopes":["pair","read","send"]}, self.a)
+        other, result = connect_user(self.remote, second, "review assistant")
+        self.assertEqual(result["owner"], "Alice")
+        self.assertNotEqual(other["token"], state["token"])
+        self.assertEqual(self.post("tools/identity", key=other["token"])["assistant"], "review assistant")
 
     def test_no_account_only_or_other_assistant_delivery(self):
         inv=self.post("tools/invite",key=self.ak)

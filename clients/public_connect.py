@@ -69,7 +69,7 @@ def invitation_code(text, base):
     pattern = r"(?<![A-Za-z0-9_/?=&%])" + re.escape(base.rstrip("/") + "/#invite=") + "(" + token + r")(?=$|[\s。，；！？、）)！])"
     matches = set(re.findall(pattern, text))
     if len(matches) != 1:
-        raise ValueError("请粘贴一份来自当前服务的完整邀请，或请朋友重新发给你")
+        raise ValueError("请粘贴一份来自当前服务的完整邀请或邀请码")
     return matches.pop()
 
 
@@ -137,7 +137,8 @@ def stdio(remote,token):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base",default=DEFAULT)
-    parser.add_argument("--state-dir",type=Path,default=platform.state_root().parent/"public")
+    parser.add_argument("--state-dir",type=Path,default=platform.state_root().parent/"public",
+                        help="本机每位助手分别保存授权的目录，后续调用沿用该目录")
     parser.add_argument("--name",default="我的助手")
     mode=parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--connect",action="store_true")
@@ -146,15 +147,18 @@ def main():
     mode.add_argument("--call",choices=["invite","cancel_invite","preview_invite","accept_invite","contacts","send","check_reply","inbox","reply","disconnect","claim_connection","identity"])
     parser.add_argument("--wait",action="store_true",help="显示核对链接后等待本人批准，自动继续")
     parser.add_argument("--join",action="store_true",help="通过标准输入读取邀请，授权后查看邀请人")
-    parser.add_argument("--invite",action="store_true",help="连接成功后生成邀请")
+    parser.add_argument("--invite",action="store_true",help="连接成功后生成普通邀请")
+    parser.add_argument("--own",action="store_true",help="与 --connect --invite 合用，生成仅供同账号另一位助手使用的邀请")
     args=parser.parse_args()
     if args.join and (not args.connect or args.invite):
         parser.error("--join 需要单独与 --connect 使用")
+    if args.own and not (args.connect and args.invite):
+        parser.error("--own 需要与 --connect --invite 一起使用")
     remote=Remote(args.base)
     if args.join:
         text = input() if sys.stdin.isatty() else sys.stdin.read(8193)
         if len(text)>8192:
-            parser.error("邀请内容过长，请使用朋友发来的完整邀请或链接")
+            parser.error("邀请内容过长，请使用原邀请链接或邀请码")
         invitation = invitation_code(text, remote.base)
     home=platform.ensure_private_dir(args.state_dir)
     path=home/"connection.json"
@@ -180,7 +184,7 @@ def main():
             if info.get("status")=="waiting":
                 raise ValueError("授权已超时，请重新连接")
         if args.invite and "token" in state:
-            info["invitation"]=remote.post("tools/invite",{},state["token"])
+            info["invitation"]=remote.post("tools/invite",{"audience":"self"} if args.own else {},state["token"])
         if args.join and "token" in state:
             info["preview"]=remote.post("tools/preview_invite",{"code":invitation},state["token"])
             info["next"]=info["preview"].get("confirmation_text", "请核对邀请人和发邀助手。")+" 请本人确认后再接受。"

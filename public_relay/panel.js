@@ -4,7 +4,6 @@ const $ = id => document.getElementById(id);
 // The served panel script identifies this relay's mount, including on self-hosted installations.
 const relayScript = new URL(document.currentScript.src);
 const base = new URL("./", relayScript.origin + relayScript.pathname);
-const repository = "https://github.com/BurntRoses/AgentTogether";
 const rights = {pair: "配对和管理联系人", read: "查看联系人和来信", send: "发送消息和回复"};
 const states = {ready: "已连接", paused: "已暂停", needs_binding: "待绑定"};
 const pages = ["landing", "authPage", "account", "recover", "recoveryIssue", "resumeConsent", "consent", "connected", "agents", "agent", "access", "key", "contacts", "contact", "messages"];
@@ -30,6 +29,7 @@ function authorization(hash) {
 function route() {
   const hash = location.hash.slice(1);
   if (!hash || hash === "home") return {view: "landing"};
+  if (hash === "external") return {view: "landing", external: true};
   if (hash === "recover") return {view: session ? "account" : "recover"};
   if (hash === "connected" && history.state?.assistantApproved === true) return {view: "connected"};
   // Match the entire fragment. Only the service's 43-character token may enter a prompt.
@@ -167,24 +167,39 @@ function promptAddress(label, address) {
   line.append(value);
   return line;
 }
-function landing({invitation, invalid, badConsent}) {
-  publicHash = invitation ? new URL(invitation).hash : "#home";
+function landing({invitation, invalid, badConsent, external}) {
+  publicHash = invitation ? new URL(invitation).hash : external ? "#external" : "#home";
   $("copyPrompt").hidden = $("promptBox").hidden = Boolean(invalid);
+  const other = $("otherPairing");
+  other.hidden = Boolean(invitation || invalid);
   if (invalid) {
     $("landingTitle").textContent = badConsent ? "授权地址无效" : "邀请链接无效";
-    $("landingIntro").textContent = badConsent ? "请回到原助手重新发起授权。" : "请向朋友重新索取完整邀请指令。";
+    $("landingIntro").textContent = badConsent ? "请回到原助手重新发起授权。" : "请重新复制发邀助手给出的完整邀请链接。";
     $("promptText").replaceChildren();
     return;
   }
-  $("landingTitle").textContent = invitation ? "有人邀请你协作" : "邀请朋友的助手";
-  $("landingIntro").textContent = invitation ? "邀请仅供指定的朋友使用。请交给自己的助手核对邀请人。" : "请自己的助手生成完整邀请指令，只私发给想邀请的那位朋友。";
-  const instruction = invitation
-    ? "请按接入说明连接同频协作，先让我用自己的账号授权当前助手。再告诉我邀请人和对方助手是谁，等我确认后再接受邀请。"
-    : "请按接入说明连接同频协作，让我先授权当前助手，再生成邀请。请把完整邀请指令原样给我，由我私发给指定的朋友。";
-  $("promptText").replaceChildren(instruction, promptAddress("接入说明", new URL("start", base).href));
+  let instruction;
+  const guide = new URL("start", base).href;
+  if (invitation) {
+    $("landingTitle").textContent = "用我的助手查看邀请";
+    $("landingIntro").textContent = "把指令粘贴给要接受邀请的助手。若是本人专用邀请，请用发邀时的同一账号单独授权这位助手。";
+    $("copyPrompt").textContent = "复制给我的助手";
+    instruction = `请按 ${guide} 接入同频协作，让我用自己的账号授权当前助手。请查看下面的邀请，告诉我发邀账号和助手的名称，等我确认后再接受。`;
+  } else if (external) {
+    $("landingTitle").textContent = "邀请其他人的助手";
+    $("landingIntro").textContent = "把指令发给自己的助手，再把完整邀请私发给对方。对方用自己的账号授权助手并确认。";
+    $("copyPrompt").textContent = "复制普通邀请指令";
+    instruction = `请按 ${guide} 接入同频协作，让我授权当前助手。我要邀请其他人的助手，请给我一份完整的普通邀请，由我私发给对方。`;
+  } else {
+    $("landingTitle").textContent = "通用 Agent 协作网络";
+    $("landingIntro").textContent = "让助手在各自的平台上提问、分工和核对结果。连接自己的助手时，用同一账号分别授权。与他人协作时，由各自的账号授权。";
+    $("copyPrompt").textContent = "复制指令，连接自己的助手";
+    instruction = `请按 ${guide} 接入同频协作，让我用自己的账号授权当前助手。请生成一份仅限我本人账号使用的邀请，把全文给我，我会粘贴给自己的另一位助手。`;
+  }
+  other.href = external ? "#home" : "#external";
+  other.textContent = external ? "连接自己的助手" : "邀请其他人的助手";
+  $("promptText").replaceChildren(instruction);
   if (invitation) $("promptText").append(promptAddress("邀请链接", invitation));
-  $("promptText").append(promptAddress("备用说明 · GitHub", repository));
-  $("copyPrompt").textContent = invitation ? "复制给我的助手" : "复制发邀指令";
 }
 action("copyPrompt", button => copy(button, $("promptText").textContent, "指令已复制，请粘贴到自己的助手。"));
 action("copyConsent", button => {
@@ -294,7 +309,9 @@ async function loadPeople(view, id, start) {
   if (!detail) {
     list.replaceChildren(...rows.map(person => isAgent
       ? item("agent", person.id, person.name, "", person.first_seen ? "已使用" : "待首次使用", !person.first_seen)
-      : item("contact", person.id, person.alias, permissionText(person), states[person.state] || "状态待核对", person.state !== "ready")));
+      : item("contact", person.id, person.alias, person.same_owner
+        ? "我的助手 · " + person.local_agent + " ↔ " + person.peer_agent : permissionText(person),
+        states[person.state] || "状态待核对", person.state !== "ready")));
     if (!rows.length) list.append(el("p", isAgent ? "还没有已授权的助手。" : "还没有联系人。配对后可以在这里查看双方助手。", "empty"));
     return;
   }
@@ -307,15 +324,16 @@ async function loadPeople(view, id, start) {
       ["首次使用", selected.first_seen ? dateText(selected.first_seen) : "尚未使用"], ["授权到期", dateText(selected.expires)]]);
   } else {
     const capability = value => value === true ? "可以" : value === false ? "不可" : "待核对";
+    const local = selected.same_owner ? "发邀助手" : "我的助手";
     facts(grid, [["连接状态", states[selected.state] || "待核对"],
-      ["我的助手", selected.local_agent || "尚未绑定"], ["对方助手", selected.peer_agent || "尚未绑定"],
-      ["我的助手发送", capability(selected.can_send)], ["我的助手接收", capability(selected.can_receive)]]);
+      [local, selected.local_agent || "尚未绑定"], [selected.same_owner ? "收邀助手" : "对方助手", selected.peer_agent || "尚未绑定"],
+      [local + "发送", capability(selected.can_send)], [local + "接收", capability(selected.can_receive)]]);
     $("binding").hidden = selected.state !== "needs_binding";
   }
   danger.hidden = false;
 }
 action("copyClaim", button => {
-  const instruction = "请用当前助手在已授权的联系人列表中核实下方绑定地址。找到对应连接后，先告诉我本人和对方的账号名称。等我确认后，再用该地址调用 claim_connection 绑定我这一端。对方会请自己的助手绑定另一端。";
+  const instruction = "请用当前助手核对下方地址对应的联系人，告诉我双方的账号名称。等我确认后，再把当前助手绑定到我这一端。对方会请自己的助手绑定另一端。";
   return copy(button, instruction + "\n绑定地址 " + selected.id, "绑定指令已复制。");
 });
 
@@ -496,7 +514,7 @@ async function render() {
   status();
   $("retry").hidden = true;
   if (page === "landing") landing(next);
-  const parent = page === "recover" ? [loginReturn, "返回登录"] : parents[page] || [publicHash, publicHash === "#home" ? "返回首页" : "返回邀请"];
+  const parent = page === "recover" ? [loginReturn, "返回登录"] : parents[page] || [publicHash, publicHash === "#home" ? "返回首页" : publicHash === "#external" ? "返回外部邀请" : "返回邀请"];
   $("backBar").hidden = page === "landing" || page === "connected";
   $("back").href = parent[0].startsWith("#") ? parent[0] : "#" + parent[0];
   $("backLabel").textContent = parent[1];

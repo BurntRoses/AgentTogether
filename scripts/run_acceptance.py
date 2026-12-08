@@ -39,7 +39,7 @@ def free_port():
 
 def snapshot(temp, commit=None):
     fixed = {"server.py", "storage.py", "tasks.py", "relay.py", "devices.py", "native.py", "native_usage.py",
-             "native_scope.py", "native_claims.py", "native_task_bridge.py", "native_subscription.py", "README.md", "docs/getting-started.md", "docs/self-hosted.md", "clients/public_connect.py", "INSTALL.md", "start.py", "integration/openapi.json", "clients/agent.py"}
+             "native_scope.py", "native_claims.py", "native_task_bridge.py", "native_subscription.py", "README.md", "README.en.md", "docs/getting-started.md", "docs/self-hosted.md", "clients/public_connect.py", "INSTALL.md", "start.py", "integration/openapi.json", "clients/agent.py"}
     static_types = {".html", ".css", ".js", ".svg", ".png", ".webp", ".ico", ".woff2", ".jpg", ".jpeg"}
     if commit:
         tree = subprocess.check_output(["git", "ls-tree", "-rz", "--name-only", commit, "--", *sorted(fixed), "web"], cwd=ROOT)
@@ -160,9 +160,16 @@ def verify_startup(temp, port):
     if (temp / "INSTALL.md").is_file():
         instructions = (temp / "INSTALL.md").read_text(encoding="utf-8")
         if (temp / "docs/self-hosted.md").is_file():
-            if ("INSTALL.md" not in readme or "clients/public_connect.py --connect --invite" not in instructions
+            if ("INSTALL.md" not in readme or "clients/public_connect.py --connect --invite --own" not in instructions
+                    or '{"audience":"self"}' not in instructions
                     or not (temp / "clients/public_connect.py").is_file()):
                 raise AssertionError("共享服务的首次配对入口缺失")
+            for homepage in (readme, (temp / "README.en.md").read_text(encoding="utf-8")):
+                prompts = re.findall(r"```text\s*\n(.*?)```", homepage, re.DOTALL)
+                if not prompts or any("https://app.weaveyourcv.xyz/connect/start" not in prompt
+                                      or re.search(r"\b(?:audience|preview_invite|accept_invite)\b|[{}]|--own", prompt)
+                                      for prompt in prompts):
+                    raise AssertionError("公开首页示例需要自然语言和完整接入地址")
             guide = (temp / "docs/self-hosted.md").read_text(encoding="utf-8")
             if "python3 start.py" not in guide or not (temp / "start.py").is_file():
                 raise AssertionError("找不到可选的本机入口")

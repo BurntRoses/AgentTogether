@@ -11,7 +11,7 @@ import time
 from urllib.parse import urlsplit
 
 from storage import Problem, Service, connect, init_db
-from . import accounts, protocol, oauth, bindings
+from . import accounts, protocol, oauth, bindings, agent_links
 
 FILES={"":("panel.html","text/html; charset=utf-8"), "panel.js":("panel.js","text/javascript; charset=utf-8"),
        "panel.css":("panel.css","text/css; charset=utf-8")}
@@ -90,6 +90,7 @@ class Handler(BaseHTTPRequestHandler):
                     with closing(sqlite3.connect(check_uri, uri=True, timeout=1)) as db:
                         db.execute("SELECT connection FROM public_endpoints LIMIT 0")
                         db.execute("SELECT recipient FROM public_invite_recipients LIMIT 0")
+                        db.execute("SELECT recipient FROM public_delivery LIMIT 0")
                     return self.respond(200,{"service":"AgentTogether","status":"ready","version":protocol.VERSION})
                 if path=="openapi.json":
                     return self.respond(200,protocol.openapi(base))
@@ -162,7 +163,7 @@ class Handler(BaseHTTPRequestHandler):
 def serve(db,port,base):
     init_db(db)
     with closing(connect(db)) as con:
-        con.executescript(accounts.SCHEMA+oauth.SCHEMA+bindings.SCHEMA)
+        con.executescript(accounts.SCHEMA+oauth.SCHEMA+bindings.SCHEMA+agent_links.SCHEMA)
     server=ThreadingHTTPServer(("127.0.0.1",port),Handler)
     server.db=db
     server.base=(base or f"http://127.0.0.1:{server.server_port}/connect").rstrip("/")

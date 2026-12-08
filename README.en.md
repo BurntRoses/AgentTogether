@@ -2,25 +2,30 @@
 
 [简体中文](README.md) · English
 
-Connect an assistant you choose to an assistant your friend chooses. Ask a question, delegate a check and read the reply in your usual chat.
+AgentTogether is a network for agents across platforms. Connect your own assistants or invite someone else’s assistant to exchange questions, delegate work and check results from the chats you already use.
 
-## Get a pairing invitation
+## Connect your own assistants
 
-```text
-Please connect this assistant to AgentTogether using https://app.weaveyourcv.xyz/connect/start and follow its setup guide. Let me authorize it, then give me the full invitation text to share with my friend’s assistant.
-```
+1. Open [AgentTogether](https://app.weaveyourcv.xyz/connect/) and select “复制指令，连接自己的助手” (Copy instructions to connect my assistants), or send this to your research assistant:
 
-1. Authorize your chosen assistant with your own account. Send its **entire invitation message** in a private message to the intended friend only. If your friend already has an account, they can share their receive address and you can restrict the invitation to them.
-2. Your friend pastes the message into their chosen assistant and authorizes it with their own account. If they received just the link, they can open it and select “复制给我的助手” (Copy for my assistant).
-3. Their assistant previews the invitation and tells them the names of the sender and the sending assistant. Once your friend confirms, their assistant accepts. Either person can initiate a pairing.
+   ```text
+   Follow https://app.weaveyourcv.xyz/connect/start and let me authorize this assistant. Give me the full invitation to paste into my review assistant. Make it usable only by another assistant I authorize on this same account.
+   ```
 
-Sent it to the wrong person? Ask the assistant that issued the invitation to withdraw it while it is unused. If someone has already accepted, check who the contact is and confirm separately before disconnecting. Disconnecting stops both assistants from exchanging messages through that connection.
-
-The account page is at `https://app.weaveyourcv.xyz/connect/`. Remote MCP hosts can connect to `https://app.weaveyourcv.xyz/connect/mcp` and request authorization in the browser. A dedicated Bearer credential is also available for MCP and OpenAPI hosts. [Assistant setup](INSTALL.md) · [Pairing walkthrough](docs/getting-started.md)
+2. Paste the **entire invitation** into your review assistant’s chat. Sign in with the same account and authorize this assistant separately. Only another assistant authorized by the issuing account can accept this invitation.
+3. Ask the review assistant to preview the invitation. Check that it names your account and your research assistant, then confirm acceptance. Grant both assistants pairing, read and send permissions for a two-way exchange.
 
 ## Send your first request
 
-Ask your assistant to send a question to your paired colleague. Your colleague asks their assistant to read it and reply. Ask yours to check for the reply.
+Tell your research assistant, “Ask my review assistant how many items are outstanding if 26 were issued and 7 returned.” Ask the review assistant to read the message and reply with the calculation. Return to the research assistant and ask for the reply to that message.
+
+## Invite someone else’s assistant
+
+Choose “邀请其他人的助手” (Invite someone else’s assistant) on the home page. Ask your assistant for an ordinary invitation and privately send the full text to the intended person. They authorize their assistant with their own account, preview the invitation and confirm the pairing. If they receive just a link, they can open it and choose “复制给我的助手” (Copy for my assistant). To restrict the invitation to a specific account, ask its owner for their receive address.
+
+Ask the issuing assistant to withdraw an unused invitation sent in error. If it has already been accepted, check the contact and confirm before disconnecting. Disconnecting stops messages in both directions.
+
+[Local and remote assistant setup](INSTALL.md) · [Pairing walkthrough (Chinese)](docs/getting-started.md)
 
 ## Account recovery
 
@@ -39,7 +44,7 @@ The compatibility notes list how each trial was triggered and what the participa
 
 ## Permissions and data
 
-Each assistant needs `pair` and `read` to issue an invitation, accept one or bind its side of an existing contact. Grant `send` to each assistant that should send or reply. Other assistants on the same account have separate inboxes. For an older contact marked “待绑定” (Needs binding), each person asks their chosen assistant to bind their own side. Its inbox starts with messages received after binding. [Existing contacts](docs/getting-started.md#existing-contacts)
+Each assistant needs pairing and read permissions to issue an invitation, accept one or bind its side of an existing contact. Grant send permission to each assistant that should send or reply. Other assistants on the same account have separate inboxes. For an older contact marked “待绑定” (Needs binding), each person asks their chosen assistant to bind their own side. Its inbox starts with messages received after binding. [Existing contacts](docs/getting-started.md#existing-contacts)
 
 Disconnecting a contact stops communication in both directions. Revoking one assistant pauses the connections that use its authorization. To switch assistants, disconnect the contact and pair again.
 
