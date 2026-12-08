@@ -148,3 +148,7 @@ dialog::backdrop { background:#11261e66 }
   :where(a,button,input,textarea):focus-visible,.rights label:has(input:focus-visible) { outline:2px dashed Highlight; outline-offset:-4px }
   .switch [aria-pressed=true] { background:Highlight; color:HighlightText; forced-color-adjust:none }
 }
+
+.next-steps { display:flex; flex-wrap:wrap; gap:8px; margin:22px 0 }
+.next-steps[hidden] { display:none }
+.next-steps h2 { flex-basis:100%; margin:0 0 4px; font-size:1rem }

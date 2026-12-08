@@ -52,15 +52,23 @@ def valid_redirect(uri):
         return False
 
 
+class RegistrationError(Problem):
+    def __init__(self, code, description):
+        super().__init__(400, description)
+        self.code = code
+
+
 def register(s,data):
     uris=data.get("redirect_uris")
     method=data.get("token_endpoint_auth_method","none")
-    if (not isinstance(uris,list) or not 1<=len(uris)<=8 or not all(map(valid_redirect,uris))
-            or method not in ("none","client_secret_post")):
-        raise Problem(400,"不支持该宿主的回调地址或认证类型")
+    if not isinstance(uris,list) or not 1<=len(uris)<=8 or not all(map(valid_redirect,uris)):
+        # RFC 7591 section 3.2.2. WorkBuddy uses this code to switch to its loopback callback.
+        raise RegistrationError("invalid_redirect_uri", "Use a registered HTTPS or loopback HTTP redirect_uri.")
+    if method not in ("none","client_secret_post"):
+        raise RegistrationError("invalid_client_metadata", "Unsupported token_endpoint_auth_method.")
     name=data.get("client_name","远程助手")
     if not isinstance(name,str) or not 1<=len(name)<=80:
-        raise Problem(400,"助手名称无效")
+        raise RegistrationError("invalid_client_metadata", "Provide a client_name of 1 to 80 characters.")
     ident=secrets.token_urlsafe(24)
     result={"client_id":ident,"client_name":name,"redirect_uris":uris,"grant_types":["authorization_code"],
             "response_types":["code"],"token_endpoint_auth_method":method,"client_id_issued_at":int(time.time())}

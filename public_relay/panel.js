@@ -183,6 +183,10 @@ function landing({invitation, invalid, badConsent}) {
   if (invitation) $("promptText").append(promptAddress("邀请链接", invitation));
 }
 action("copyPrompt", button => copy(button, $("promptText").textContent, "指令已复制，请粘贴到自己的助手。"));
+$("nextStepChoices").addEventListener("click", event => {
+  const button = event.target.closest("button[data-prompt]");
+  if (button) copy(button, button.dataset.prompt, "已复制，回到原助手粘贴即可。");
+});
 action("copyConsent", button => {
   if (!authorization(location.hash)) return;
   return copy(button, base.href + location.hash, "已复制。请到已登录页的「继续助手授权」中粘贴。");
@@ -410,7 +414,7 @@ async function decide(allow) {
     if (start !== revision) return;
     $("verifyCode").value = "";
     if (allow) {
-      history.replaceState({assistantApproved: true}, "", "#connected");
+      history.replaceState({assistantApproved: true, canPair: data.scopes.includes("read") && data.scopes.includes("pair")}, "", "#connected");
       await render();
     }
     if (oauth) {
@@ -495,6 +499,7 @@ async function render() {
   status();
   $("retry").hidden = true;
   if (page === "landing") landing(next);
+  if (page === "connected") $("nextStepChoices").hidden = history.state?.canPair !== true;
   const parent = page === "recover" ? [loginReturn, "返回登录"] : parents[page] || [publicHash, publicHash === "#home" ? "返回首页" : "返回邀请"];
   $("backBar").hidden = page === "landing" || page === "connected";
   $("back").href = parent[0].startsWith("#") ? parent[0] : "#" + parent[0];

@@ -69,6 +69,34 @@ class OAuth(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"403"):
                 self.remote.post("tools/invite",{},result["access_token"])
 
+    def test_desktop_redirect_fallback_and_chat_suggestions(self):
+        req = Request(self.base+"/register", data=json.dumps({
+            "client_name":"WorkBuddy Connector", "redirect_uris":["workbuddy://connector/oauth/callback"],
+            "token_endpoint_auth_method":"none", "grant_types":["authorization_code","refresh_token"],
+        }).encode(), headers={"Content-Type":"application/json"})
+        with self.assertRaises(HTTPError) as err:
+            self.opener.open(req)
+        with err.exception as res:
+            self.assertEqual((res.code,json.load(res)["error"]),(400,"invalid_redirect_uri"))
+        key,claim=self.begin()
+        decision=self.remote.post("account/oauth_approve",{"request":key,"scopes":["pair","read"]},self.owner)
+        claim["code"]=parse_qs(urlsplit(decision["redirect"]).query)["code"][0]
+        status,result=self.exchange(claim)
+        self.assertEqual(status,200)
+        token=result["access_token"]
+        def rpc(method,params):
+            return self.remote.post("mcp",{"jsonrpc":"2.0","id":1,"method":method,"params":params},token)
+        self.assertIn("prompts",rpc("initialize",{})["result"]["capabilities"])
+        choices=rpc("tools/call",{"name":"identity","arguments":{}})["result"]["structuredContent"]["next_steps"]
+        self.assertEqual([c["name"] for c in choices],["connect_own","invite_collaborator","review_invitation"])
+        names={p["name"] for p in rpc("prompts/list",{})["result"]["prompts"]}
+        self.assertNotIn("first_message",names)
+        for c in choices:
+            self.assertIn(c["name"],names)
+            draft=rpc("prompts/get",{"name":c["name"]})["result"]["messages"]
+            self.assertEqual(draft,[{"role":"user","content":{"type":"text","text":c["prompt"]}}])
+        self.assertEqual(self.remote.post("tools/contacts",{},token)["connections"],[])
+
     def test_deny_and_bad_targets(self):
         key,_=self.begin()
         with self.assertRaisesRegex(ValueError,"403"):

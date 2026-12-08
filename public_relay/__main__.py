@@ -3,6 +3,7 @@ import argparse
 from collections import OrderedDict
 from contextlib import closing
 import json
+from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import sqlite3
@@ -83,7 +84,14 @@ class Handler(BaseHTTPRequestHandler):
                     return self.respond(200, protocol.start_guide(base).encode(), "text/plain; charset=utf-8")
                 if path in FILES:
                     file,mime=FILES[path]
-                    return self.respond(200,Path(__file__).with_name(file).read_bytes(),mime)
+                    body = Path(__file__).with_name(file).read_bytes()
+                    if file == "panel.html":
+                        buttons = "".join(
+                            f'<button type="button" class="secondary" data-next="{escape(name)}" '
+                            f'data-prompt="{escape(step["prompt"])}">{escape(step["label"])}</button>'
+                            for name, step in protocol.NEXT_STEPS.items() if name in protocol.CONNECT_CHOICES)
+                        body = body.replace(b"<!-- next-step-buttons -->", buttons.encode())
+                    return self.respond(200,body,mime)
                 if path=="health":
                     # Read schema metadata only; missing storage must not create a new database.
                     check_uri = Path(self.server.db).resolve().as_uri() + "?mode=ro"
@@ -150,6 +158,8 @@ class Handler(BaseHTTPRequestHandler):
                             and isinstance(value,dict) and "result" in value and not value["result"].get("isError"))):
                     s.run("INSERT OR IGNORE INTO public_agent_activity VALUES(?,?)",s.agent["id"],time.time())
             self.respond(status,value)
+        except oauth.RegistrationError as exc:
+            self.respond(exc.status, {"error":exc.code, "error_description":str(exc)})
         except Problem as exc:
             self.respond(exc.status,{"error":str(exc)})
         except ValueError:
