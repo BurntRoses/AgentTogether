@@ -117,9 +117,8 @@ def require_invitee(s, code):
 
 
 def share_text(url, base, own=False):
-    action = "请用我的同一个账号单独授权当前助手，连接我的另一位助手。" if own else "请用我的账号授权当前助手，连接发出邀请的助手。"
-    return (f"请按 {base}/start 接入同频协作。" + action +
-            "先告诉我发出邀请的助手及其所属账号，等我确认后接受。\n" + url)
+    scope = "本人专用邀请，请使用发邀时的同一账号。" if own else "邀请链接"
+    return f"请按 {base}/start 帮我接入同频协作。\n{scope}\n{url}"
 
 
 def accept(s, data):

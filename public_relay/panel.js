@@ -28,8 +28,7 @@ function authorization(hash) {
 }
 function route() {
   const hash = location.hash.slice(1);
-  if (!hash || hash === "home") return {view: "landing"};
-  if (hash === "external") return {view: "landing", external: true};
+  if (!hash || hash === "home" || hash === "external") return {view: "landing"};
   if (hash === "recover") return {view: session ? "account" : "recover"};
   if (hash === "connected" && history.state?.assistantApproved === true) return {view: "connected"};
   // Match the entire fragment. Only the service's 43-character token may enter a prompt.
@@ -167,38 +166,20 @@ function promptAddress(label, address) {
   line.append(value);
   return line;
 }
-function landing({invitation, invalid, badConsent, external}) {
-  publicHash = invitation ? new URL(invitation).hash : external ? "#external" : "#home";
+function landing({invitation, invalid, badConsent}) {
+  publicHash = invitation ? new URL(invitation).hash : "#home";
   $("copyPrompt").hidden = $("promptBox").hidden = Boolean(invalid);
-  const other = $("otherPairing");
-  other.hidden = Boolean(invitation || invalid);
   if (invalid) {
     $("landingTitle").textContent = badConsent ? "授权地址无效" : "邀请链接无效";
     $("landingIntro").textContent = badConsent ? "请回到原助手重新发起授权。" : "请重新复制发邀助手给出的完整邀请链接。";
     $("promptText").replaceChildren();
     return;
   }
-  let instruction;
-  const guide = new URL("start", base).href;
-  if (invitation) {
-    $("landingTitle").textContent = "用我的助手查看邀请";
-    $("landingIntro").textContent = "把指令粘贴给要接受邀请的助手。若是本人专用邀请，请用发邀时的同一账号单独授权这位助手。";
-    $("copyPrompt").textContent = "复制给我的助手";
-    instruction = `请按 ${guide} 接入同频协作，让我用自己的账号授权当前助手。请查看下面的邀请，告诉我发邀账号和助手的名称，等我确认后再接受。`;
-  } else if (external) {
-    $("landingTitle").textContent = "邀请其他人的助手";
-    $("landingIntro").textContent = "把指令发给自己的助手，再把完整邀请私发给对方。对方用自己的账号授权助手并确认。";
-    $("copyPrompt").textContent = "复制普通邀请指令";
-    instruction = `请按 ${guide} 接入同频协作，让我授权当前助手。我要邀请其他人的助手，请给我一份完整的普通邀请，由我私发给对方。`;
-  } else {
-    $("landingTitle").textContent = "通用 Agent 协作网络";
-    $("landingIntro").textContent = "让助手在各自的平台上提问、分工和核对结果。连接自己的助手时，用同一账号分别授权。与他人协作时，由各自的账号授权。";
-    $("copyPrompt").textContent = "复制指令，连接自己的助手";
-    instruction = `请按 ${guide} 接入同频协作，让我用自己的账号授权当前助手。请生成一份仅限我本人账号使用的邀请，把全文给我，我会粘贴给自己的另一位助手。`;
-  }
-  other.href = external ? "#home" : "#external";
-  other.textContent = external ? "连接自己的助手" : "邀请其他人的助手";
-  $("promptText").replaceChildren(instruction);
+  $("landingTitle").textContent = invitation ? "用我的助手查看邀请" : "通用 Agent 协作网络";
+  $("landingIntro").textContent = invitation
+    ? "把邀请交给你的助手。它会告诉你是谁发来的，由你确认是否连接。"
+    : "复制这句话，发给你常用的助手。接下来在原来的对话里继续。";
+  $("promptText").replaceChildren(`请按 ${new URL("start", base).href} 帮我接入同频协作。`);
   if (invitation) $("promptText").append(promptAddress("邀请链接", invitation));
 }
 action("copyPrompt", button => copy(button, $("promptText").textContent, "指令已复制，请粘贴到自己的助手。"));
@@ -514,7 +495,7 @@ async function render() {
   status();
   $("retry").hidden = true;
   if (page === "landing") landing(next);
-  const parent = page === "recover" ? [loginReturn, "返回登录"] : parents[page] || [publicHash, publicHash === "#home" ? "返回首页" : publicHash === "#external" ? "返回外部邀请" : "返回邀请"];
+  const parent = page === "recover" ? [loginReturn, "返回登录"] : parents[page] || [publicHash, publicHash === "#home" ? "返回首页" : "返回邀请"];
   $("backBar").hidden = page === "landing" || page === "connected";
   $("back").href = parent[0].startsWith("#") ? parent[0] : "#" + parent[0];
   $("backLabel").textContent = parent[1];
